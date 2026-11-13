@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase'
+import { urlPublica } from '@/lib/sitio'
 import { redirect } from 'next/navigation'
 import type { AuthFormState } from '@/components/ui/AuthForm'
 import { esVueltaSegura } from '@/lib/auth'
@@ -26,7 +27,8 @@ export async function registerAction(
 
   let redirectPath: string | null = null
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+  // La dirección pública, la misma en todo el sitio (lib/sitio.ts).
+  const appUrl = urlPublica() ?? 'http://localhost:3000'
 
   try {
     const supabase = await createClient()

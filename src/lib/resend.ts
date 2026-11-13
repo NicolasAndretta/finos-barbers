@@ -48,12 +48,16 @@ function motivoParaNoEnviar(datos: DatosTurno): string | null {
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 /**
- * La dirección del remitente; el nombre que se ve es el del local.
- * ⚠️ Este dominio no existe: los envíos de verdad necesitan el dominio de
- * Retoque (retoque.com.ar, todavía sin comprar) verificado en Resend, y
- * cambiarlo acá.
+ * La dirección del remitente; el nombre que se ve es el del local. Sale de la
+ * variable EMAIL_FROM (por ejemplo turnos@retoque.com.ar), que se carga el día
+ * del dominio, cuando está verificado en Resend (docs/DIA-DEL-DOMINIO.md).
+ * ⚠️ El valor de respaldo es de un dominio que no existe: sin EMAIL_FROM,
+ * Resend rechaza los envíos (la reserva sigue andando, el mail no sale).
  */
-const DIRECCION_REMITENTE = 'turnos@roblebarberia.com.ar'
+const DIRECCION_REMITENTE = (process.env.EMAIL_FROM || 'turnos@roblebarberia.com.ar').replace(/^.*<([^>]+)>.*$/, '$1').trim()
+
+/** Si el local no cargó su mail, la respuesta a un mail va a la casilla del producto. */
+const RESPONDER_A = PRODUCTO.titular.mail.startsWith('[') ? undefined : PRODUCTO.titular.mail
 
 /** "El Tano" <turnos@...>, sin los caracteres que romperían el encabezado del mail. */
 function remitente(negocio: string): string {
@@ -68,6 +72,8 @@ export interface DatosTurno {
   estadoLocal: string
   /** Cómo se llama quien atiende en este rubro ("Barbero", "Manicura"...). */
   profesional: string
+  /** A dónde va la respuesta si el cliente contesta el mail: el mail del local. */
+  responderA?: string
   /** Nombre completo del cliente */
   nombreCliente: string
   /** Email del cliente */
@@ -100,8 +106,8 @@ export interface DatosTurno {
 }
 
 /** Lo que un mail necesita saber del local del turno. */
-export function datosDelLocal(local: LocalPublico): Pick<DatosTurno, 'negocio' | 'estadoLocal' | 'profesional'> {
-  return { negocio: local.nombre, estadoLocal: local.estado, profesional: conMayuscula(local.palabras.profesional) }
+export function datosDelLocal(local: LocalPublico): Pick<DatosTurno, 'negocio' | 'estadoLocal' | 'profesional' | 'responderA'> {
+  return { negocio: local.nombre, estadoLocal: local.estado, profesional: conMayuscula(local.palabras.profesional), responderA: local.email || undefined }
 }
 
 /** Resultado exitoso de un envío */
@@ -151,6 +157,7 @@ export async function sendConfirmacionTurno(datos: DatosTurno): Promise<Resultad
     const { data, error } = await resend.emails.send({
       from: remitente(datos.negocio),
       to: datos.emailCliente,
+      ...((datos.responderA || RESPONDER_A) && { replyTo: datos.responderA || RESPONDER_A }),
       subject: datos.senaPendiente
         ? `Turno reservado, falta la seña — ${datos.fecha} a las ${datos.hora}`
         : `✅ Turno confirmado — ${datos.fecha} a las ${datos.hora}`,
@@ -179,6 +186,7 @@ export async function sendCancelacionTurno(datos: DatosTurno): Promise<Resultado
     const { data, error } = await resend.emails.send({
       from: remitente(datos.negocio),
       to: datos.emailCliente,
+      ...((datos.responderA || RESPONDER_A) && { replyTo: datos.responderA || RESPONDER_A }),
       subject: `❌ Turno cancelado — ${datos.fecha} a las ${datos.hora}`,
       html: buildCancelacionHtml(datos),
     })

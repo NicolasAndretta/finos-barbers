@@ -3,7 +3,10 @@
  *
  * La dirección pública del sitio, para armar los links que salen de la app
  * hacia afuera: la vuelta de Mercado Pago después de pagar, su aviso de pago
- * (webhook) y la vuelta de conectar una cuenta.
+ * (webhook), la vuelta de conectar una cuenta, los links de los mails de
+ * Supabase (confirmar la cuenta, recuperar la clave), el link propio de cada
+ * turno, Open Graph, robots y el sitemap. Una sola función para todo: el día
+ * del dominio se cambia la variable y listo (docs/DIA-DEL-DOMINIO.md).
  *
  * Sale de NEXT_PUBLIC_APP_URL o, si no está, de NEXT_PUBLIC_SITE_URL (el mismo
  * orden que ya usaban los cobros).

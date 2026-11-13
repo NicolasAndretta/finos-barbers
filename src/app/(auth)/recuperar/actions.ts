@@ -1,6 +1,7 @@
 'use server'
 
 import { createClient } from '@/lib/supabase'
+import { urlPublica } from '@/lib/sitio'
 
 export type ResetRequestState = { error?: string; success?: boolean }
 
@@ -11,10 +12,9 @@ export async function solicitarReset(
   const email = ((formData.get('email') as string | null) ?? '').trim()
   if (!email) return { error: 'Ingresá tu email.' }
 
-  const base =
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    process.env.NEXT_PUBLIC_APP_URL ||
-    'http://localhost:3000'
+  // La dirección pública, la misma en todo el sitio (lib/sitio.ts). Antes se
+  // leían las dos variables al revés que en el registro.
+  const base = urlPublica() ?? 'http://localhost:3000'
 
   const supabase = await createClient()
   const { error } = await supabase.auth.resetPasswordForEmail(email, {

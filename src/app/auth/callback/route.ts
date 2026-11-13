@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase'
 import type { EmailOtpType } from '@supabase/supabase-js'
 import { esSlug } from '@/lib/local-datos'
+import { urlPublica } from '@/lib/sitio'
 
 /**
  * Callback de Supabase Auth (confirmación de email, recuperación, etc.).
@@ -30,7 +31,7 @@ export async function GET(request: Request) {
 
   // Preferimos la URL pública configurada; el origin de la request puede venir
   // mal detrás del proxy de Hostinger.
-  const base = process.env.NEXT_PUBLIC_APP_URL || origin
+  const base = urlPublica() ?? origin
 
   const supabase = await createClient()
 

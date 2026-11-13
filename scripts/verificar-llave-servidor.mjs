@@ -42,6 +42,9 @@ const REVISADOS = {
   'src/app/actions/mi-turno.ts#dejarResenaPorLink': 'reseña con el link de un turno: dejar_resena_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
   'src/lib/turnos-servidor.ts#turnoPorLink': 'la página del link de un turno: turno_por_link busca por la huella del token (no se puede listar); la página compara el local',
   'src/lib/turnos-servidor.ts#trasCancelar': 'después de cancelar: lee el turno de UN local (eq id y eq local_id) para el mail',
+  // Lo del dominio (Parte C).
+  'src/app/sitemap.ts#sitemap': 'la dirección de los locales ACTIVOS (eq estado activo, solo slug y fecha): es pública, está en su página',
+  'src/app/api/health/route.ts#GET': 'cuenta los planes (head, sin traer nada): prueba que estén la base y la llave; no lee nada de ningún local',
   'src/app/[local]/(tienda)/checkout/success/page.tsx#SuccessPage': 'estado de un pedido que pudo ser sin cuenta: solo id y estado, de un pedido de ESTE local (eq local_id)',
   // Cuentas de barbero.
   'src/app/actions/barberos.ts#adminCrearCuentaBarbero': 'crear una cuenta ya confirmada (auth.admin): permiso revisado en el local, el barbero tiene que ser de ESE local, y la membresía se crea en ESE local',

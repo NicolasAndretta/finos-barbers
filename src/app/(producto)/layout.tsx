@@ -15,6 +15,7 @@ import { Logo } from '@/components/ui/Logo'
 import { PRODUCTO, whatsappProducto } from '@/lib/producto'
 import { rutaLocal } from '@/lib/local-datos'
 import { LINKS_LEGALES } from '@/components/producto/Legal'
+import { urlPublica } from '@/lib/sitio'
 
 const DESCRIPCION =
   'La página de tu barbería, con turnos online, seña y reseñas de clientes que fueron de verdad. ' +
@@ -23,7 +24,8 @@ const DESCRIPCION =
 /** La dirección pública del sitio, para que Open Graph lleve links completos. */
 function base(): URL | undefined {
   try {
-    return process.env.NEXT_PUBLIC_APP_URL ? new URL(process.env.NEXT_PUBLIC_APP_URL) : undefined
+    const url = urlPublica()
+    return url ? new URL(url) : undefined
   } catch {
     return undefined
   }

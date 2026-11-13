@@ -2,6 +2,10 @@
  * src/proxy.ts
  *
  * Responsabilidades:
+ *  0. www.<dominio> → <dominio> (308). La sesión y la conexión con Mercado Pago
+ *     se guardan por dominio, y la vuelta de Mercado Pago va siempre a la
+ *     dirección pública: si alguien entra por www y vuelve sin www, se pierde
+ *     la sesión (pasó en otro proyecto). Un solo dominio, siempre.
  *  1. Los links viejos de la demo (/reservar, /tienda, /admin/...) llevan a
  *     los mismos lugares dentro de Roble (/roble/reservar...). Desde la Fase 3a
  *     cada local vive en su carpeta, y no se puede romper ningún link que ya
@@ -52,9 +56,32 @@ function esPrivada(pathname: string): boolean {
   return !!area && AREAS_PRIVADAS.includes(area)
 }
 
+/**
+ * Si se entró por www.<dominio> y la dirección pública es <dominio>, la
+ * redirección al dominio sin www, con la misma ruta. Si no, null.
+ * Lee la variable directo (no lib/sitio.ts): el proxy no carga módulos "solo servidor".
+ */
+function redireccionAlDominio(request: NextRequest): NextResponse | null {
+  const host = (request.headers.get('host') ?? '').split(':')[0].toLowerCase()
+  if (!host.startsWith('www.')) return null
+  let destino: URL
+  try {
+    destino = new URL(process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || '')
+  } catch {
+    return null
+  }
+  if (destino.hostname.toLowerCase() !== host.slice(4)) return null
+  const { pathname, search } = request.nextUrl
+  return NextResponse.redirect(`${destino.origin}${pathname}${search}`, 308)
+}
+
 // ─── Proxy ───────────────────────────────────────────────────────────────────
 
 export async function proxy(request: NextRequest) {
+  // ── 0. Un solo dominio: www → sin www ──────────────────────────────────────
+  const alDominio = redireccionAlDominio(request)
+  if (alDominio) return alDominio
+
   // ── 1. Links viejos → dentro de Roble (308: redirección permanente que
   //       respeta el método, así un POST viejo tampoco se rompe) ─────────────
   const [primera] = partes(request.nextUrl.pathname)
