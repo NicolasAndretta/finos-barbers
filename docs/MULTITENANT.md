@@ -1870,3 +1870,40 @@ lo que tiene que mirar un abogado.
 - `probar-producto` sigue a lo que diga `producto.ts`: 49 controles (eran 42).
 - **`npm run probar`: 15 pruebas, 697 controles, todo en verde.** `npm run lint`: 0 errores.
   Capturas en los 6 anchos, en Chromium y WebKit, sin scroll de costado.
+
+### Retoque 2: pedidos de baja guardados y reservar sin cuenta, hecho en desarrollo (12 y 13/11/2026)
+
+Plan aprobado por Nico el 11/11, con sus correcciones y las decisiones D1 a D6 del 12/11. El pase:
+`docs/PASE-RETOQUE-2.md`.
+
+- **0019, los pedidos de baja y de arrepentimiento:** tabla `solicitudes`, sin acceso directo.
+  - `registrar_solicitud` la llama solo el servidor, con un tope por conexión antes. La base pone
+    un tope de 3 por día por mail.
+  - El equipo los ve y los marca en `/plataforma/solicitudes`.
+  - Reserva los nombres `solicitudes`, `diag-ip` y `nuevo`.
+- **0020, reservar sin cuenta (la Fase 7b):**
+  - El turno guarda nombre, WhatsApp y mail (también los turnos con cuenta), la huella del link y
+    el plazo para cancelar que regía.
+  - `reservar_turno`, solo del servidor, controla con un candado por profesional y por día:
+    - que el turno no se pise con otro, tampoco en parte. **La carrera de dos reservas a la vez,
+      abierta desde octubre, queda cerrada**;
+    - hasta 5 turnos por venir por WhatsApp o mail en cada local;
+    - el estado: confirmado, o pendiente si lleva seña.
+  - `locales.cancelacion_horas`: 2, 6, 12, 24 o 48.
+- **0021, cancelar, la seña, "vino", reseñas y caja:**
+  - **Cancelar:** solo por funciones (`cancelar_por_link`, `cancelar_turno_propio`,
+    `cancelar_turno_local`), con el plazo del turno.
+  - **La seña:** a tiempo, queda "a devolver". `devuelta` se marca solo cuando Mercado Pago confirma
+    la devolución (`devolver_pago_sena`) o cuando el local anota que la devolvió.
+  - **"Vino":** `completado_at`, con `marcar_asistencia` para uno o varios turnos. Las reseñas
+    piden esa marca y 14 días.
+  - **La caja:** con `concepto` (`sena`, `saldo`, `devolucion_sena`) y nunca dos veces lo mismo.
+    Un turno anotado entero a la antigua no se duplica.
+- **0022:** borra las dos reglas viejas de reservar y cancelar escribiendo en la tabla. Se corre
+  **después** de publicar.
+- **La devolución por Mercado Pago:** `POST /v1/payments/{id}/refunds` con la clave
+  `devolucion-turno-<id>` y la verificación de siempre (`verificarPago`). El Mercado Pago de
+  mentira la imita, con modos para que salga bien, falle por saldo o quede en curso.
+- **Pruebas nuevas:** `probar-solicitudes.mjs` y `probar-sin-cuenta.mjs`; `probar-cobros.mjs` suma
+  la sección 5b, de las devoluciones. Se adaptaron `probar-reservas`, `-locales`, `-plataforma`,
+  `-aislamiento`, `-planes`, `-producto`, `-matriz` y los dos `verificar-*`.
