@@ -64,7 +64,12 @@ export type LocalPublico = {
   acento: Acento
   /** Su logo como imagen (0017). Vacío: el nombre dibujado. */
   logoUrl: string
+  /** Hasta cuántas horas antes del turno el cliente puede cancelar solo (0020): 2, 6, 12, 24 o 48. */
+  cancelacionHoras: number
 }
+
+/** Los plazos para cancelar que puede elegir un local (0020). */
+export const PLAZOS_DE_CANCELACION = [2, 6, 12, 24, 48] as const
 
 /** Una fila de `datos_del_local(slug)` (migración 0008), tal como llega. */
 export type FilaLocal = {
@@ -78,6 +83,8 @@ export type FilaLocal = {
   cuentas_profesionales: boolean; senas: boolean; resenas: boolean; reportes: boolean
   tienda: boolean; finanzas: boolean; exportar: boolean
   acento: string | null; logo_url: string | null
+  /** Desde la 0020. Antes de correrla no viene: vale 2. */
+  cancelacion_horas?: number | null
 }
 
 /** "5491157641147" → "+54 9 11 5764-1147". Si no reconoce la forma, lo deja con "+". */
@@ -131,6 +138,7 @@ export function aLocalPublico(f: FilaLocal): LocalPublico {
     },
     acento: esAcento(f.acento) ? f.acento : 'madera',
     logoUrl: f.logo_url ?? '',
+    cancelacionHoras: f.cancelacion_horas ?? 2,
   }
 }
 

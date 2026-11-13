@@ -17,6 +17,10 @@
  *      pago inventado, pago de otra cuenta, monto distinto, pago pendiente,
  *      referencia de otro local, aviso al local equivocado.
  *   5. Una seña devuelta se ve como devuelta.
+ *  5b. Devolver la seña al cancelar a tiempo (0021): por Mercado Pago, sola y
+ *      una sola vez; si Mercado Pago la rechaza, queda "a devolver" a la vista
+ *      del local, que la reintenta; por transferencia, la marca el local. Y la
+ *      caja: entra la seña y sale la devolución.
  *   6. Una compra en la tienda de B (sin cuenta): pagada, el stock baja y entra
  *      a la caja; devuelta, el stock vuelve y la salida queda en la caja.
  *   7. Dos compras de la última unidad: el stock nunca queda negativo, y la
@@ -43,6 +47,7 @@
 import { createRequire } from 'module'
 import { spawn } from 'child_process'
 import { mkdirSync } from 'fs'
+import { createHash, randomBytes } from 'crypto'
 import { resolve } from 'path'
 import { leerEnv } from './lib/entorno.mjs'
 
@@ -169,6 +174,15 @@ async function elegirTurno(p, { servicio, profesional, hora }) {
   await boton.click({ timeout: 30_000 })
 }
 
+/** La reserva pide el WhatsApp siempre (Fase 7b): con cuenta, el nombre y el mail ya vienen. */
+const conWhatsapp = (p) => p.fill('input[name="telefono"]', '1123456789')
+
+/** Un link de turno de prueba: el token, y la huella que guarda la base (0020). */
+function nuevoLink() {
+  const token = randomBytes(32).toString('base64url')
+  return { token, huella: createHash('sha256').update(token).digest('hex') }
+}
+
 /** Un aviso de Mercado Pago (de mentira) a la app, para el local que se diga. */
 const avisar = (pagoId, local) => mp('/__control/avisar', { id: pagoId, aviso: `${APP}/api/mp/webhook?local=${local}` })
 const senaDe = async (turnoId) => (await uno('select sena_estado, estado, mp_payment_id from public.turnos where id = $1', [turnoId]))
@@ -262,11 +276,12 @@ try {
   let pagoTurno = null
   {
     await mp('/__control/config', { avisos: false }) // el aviso "no llega": tiene que confirmar la vuelta
+    await entrarEn(pCli, cliente, SLUG_B)
     await pCli.goto(`${APP}/${SLUG_B}/reservar`, { waitUntil: 'networkidle' })
-    await entrar(pCli, cliente)
     await elegirTurno(pCli, { servicio: 'Corte Cobros B', profesional: 'Beto B', hora: '11:00' })
     anotar(await pCli.getByText('Mercado Pago', { exact: true }).count() === 1, 'B ofrece pagar la seña con Mercado Pago')
     await pCli.getByText('Mercado Pago', { exact: true }).click()
+    await conWhatsapp(pCli)
     await pCli.getByRole('button', { name: /Pagar seña \$3\.000/ }).click()
     await pCli.waitForURL((u) => u.href.startsWith(`${MP}/checkout`), { timeout: 30_000 })
     const [cobro] = (await cobrosCreados()).slice(-1)
@@ -274,14 +289,19 @@ try {
     anotar(cobro?.cuenta === 'vendedora-b', 'el cobro se armó con el token de la cuenta de B', cobro?.cuenta)
     anotar(/^turno:[0-9a-f-]{36}$/.test(cobro?.referencia || '') && cobro?.total === 3000, 'por la seña justa (30% de $10.000) y con la referencia del turno', JSON.stringify(cobro))
     anotar(cobro?.aviso === `${APP}/api/mp/webhook?local=${localB}`, 'el aviso de pago va a la app, con el local B')
+    anotar(cobro?.vuelta === `${APP}/${SLUG_B}/reserva-lista` && !String(cobro?.vuelta).includes('mi-turno'), 'vuelve a /reserva-lista: el link del turno no viaja a Mercado Pago', cobro?.vuelta)
     const antes = await uno('select sena_estado, mp_preference_id from public.turnos where id = $1', [turnoPagado])
     anotar(antes?.sena_estado === 'pendiente' && !!antes?.mp_preference_id, 'el turno espera el pago, con la referencia del cobro guardada (antes se perdía)')
     await pCli.getByRole('link', { name: 'Pagar (aprobado)' }).click()
-    await pCli.waitForURL((u) => u.pathname === `/${SLUG_B}/turnos`, { timeout: 30_000 })
+    await pCli.waitForURL((u) => u.pathname === `/${SLUG_B}/reserva-lista`, { timeout: 30_000 })
     pagoTurno = new URL(pCli.url()).searchParams.get('payment_id')
     const despues = await senaDe(turnoPagado)
     anotar(despues?.sena_estado === 'pagada' && despues?.estado === 'confirmado' && despues?.mp_payment_id === pagoTurno, 'sin aviso, la página de vuelta verificó el pago: seña pagada y turno confirmado')
-    anotar((await texto(pCli)).includes('¡Seña pagada! Tu turno quedó confirmado.'), 'y el cliente lo ve')
+    const vuelta = await texto(pCli)
+    anotar(vuelta.includes('¡Seña pagada! Tu turno quedó confirmado.'), 'y el cliente lo ve')
+    anotar(vuelta.includes('El link de tu turno') && await pCli.locator('input[aria-label="El link de tu turno"]').count() === 1, 'y vuelve a ver el link de su turno (guardado en el navegador antes de salir)')
+    const caja = await q(`select tipo, concepto, monto::int as monto from public.transacciones where turno_id = $1`, [turnoPagado])
+    anotar(caja.length === 1 && caja[0].concepto === 'sena' && caja[0].tipo === 'ingreso' && caja[0].monto === 3000, 'la seña entró a la caja, una vez (0021)', JSON.stringify(caja))
     await mp('/__control/config', { avisos: true })
     const r = await avisar(pagoTurno, localB)
     anotar(r.respuesta === 200 && (await senaDe(turnoPagado))?.sena_estado === 'pagada', 'el aviso llega después, repetido: no pasa nada dos veces')
@@ -346,6 +366,115 @@ try {
     anotar(s?.sena_estado === 'devuelta' && s?.estado === 'confirmado', 'la seña queda "devuelta" y el turno no se toca (lo decide el dueño)')
     await pB.goto(`${APP}/${SLUG_B}/admin/turnos`, { waitUntil: 'networkidle' })
     anotar((await texto(pB)).includes('Seña devuelta'), 'la dueña lo ve en Turnos')
+  }
+
+  // ─── 5b. Cancelar a tiempo devuelve la seña (0021) ────────────────────────
+  titulo('5b. Cancelar a tiempo devuelve la seña')
+  {
+    // Un turno de B con link, a nombre de una persona sin cuenta, con la seña pagada por Mercado Pago.
+    let minutos = 14 * 60
+    const conLink = async (metodo = 'mercadopago') => {
+      const link = nuevoLink()
+      const hora = `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}:00`
+      minutos += 30
+      const id = (await uno(
+        `insert into public.turnos (local_id, barbero_id, servicio_id, fecha, hora, estado, metodo_pago, sena_monto, sena_estado,
+                                     cliente_nombre, cliente_telefono, cliente_email, link_huella, cancelacion_horas)
+         values ($1, $2, $3, $4, $5, 'pendiente', $6, 3000, 'pendiente', 'Invitado Prueba', '5491100000099', $7, $8, 2) returning id`,
+        [localB, B.barbero, B.servicio, lunes, hora, metodo, `invitado.${sello}@example.com`, link.huella])).id
+      return { id, token: link.token }
+    }
+    const pagarConMP = async (turno) => {
+      const pago = await mp('/__control/pago', { cuenta: 'vendedora-b', estado: 'approved', monto: 3000, referencia: `turno:${turno}` })
+      await avisar(pago.id, localB)
+      return pago.id
+    }
+    const cajaDe = async (turno) => (await q(`select tipo, concepto from public.transacciones where turno_id = $1 order by created_at`, [turno]))
+      .map((c) => `${c.tipo}:${c.concepto}`).join(',')
+    const cancelarConElLink = async (token) => {
+      const p = await nuevaPagina('celu')
+      await p.goto(`${APP}/${SLUG_B}/mi-turno/${token}`, { waitUntil: 'networkidle' })
+      await p.getByRole('button', { name: 'Cancelar el turno' }).click()
+      await p.getByRole('button', { name: 'Sí, cancelar' }).click()
+      await p.getByText('Cancelado', { exact: true }).waitFor({ timeout: 30_000 })
+      return p
+    }
+
+    // a. Por Mercado Pago, sale bien.
+    const t1 = await conLink()
+    await pagarConMP(t1.id)
+    anotar((await senaDe(t1.id))?.sena_estado === 'pagada', 'el turno con link tiene la seña pagada')
+    await mp('/__control/config', { devoluciones: 'ok' })
+    const p1 = await cancelarConElLink(t1.token)
+    const s1 = await senaDe(t1.id)
+    anotar(s1?.estado === 'cancelado' && s1?.sena_estado === 'devuelta', 'cancelado a tiempo con el link: la seña quedó devuelta por Mercado Pago', JSON.stringify(s1))
+    anotar((await texto(p1)).includes('ya se devolvió'), 'y la página del link lo dice')
+    anotar(await cajaDe(t1.id) === 'ingreso:sena,egreso:devolucion_sena', 'la caja: entró la seña y salió la devolución', await cajaDe(t1.id))
+    await captura(p1, 'mi-turno-cancelado-celu')
+    await p1.context().close()
+
+    // b. La misma devolución pedida dos veces: Mercado Pago devuelve una sola.
+    const registro = await mp('/__control/registro')
+    const claves = registro.filter((r) => r.que === 'pidió una devolución').map((r) => r.clave)
+    anotar(claves.length >= 1 && claves.every((c) => c === `devolucion-turno-${t1.id}`), 'la devolución se pide con una clave fija por turno', claves.join(', '))
+    anotar(registro.filter((r) => r.que === 'devolvió').length === 1, 'y Mercado Pago devolvió una sola vez')
+
+    // c. Mercado Pago la rechaza (sin saldo): queda "a devolver", a la vista del local, y se reintenta.
+    const t2 = await conLink()
+    await pagarConMP(t2.id)
+    await mp('/__control/config', { devoluciones: 'sin_saldo' })
+    const p2 = await cancelarConElLink(t2.token)
+    const s2 = await uno('select sena_estado, devolucion_detalle from public.turnos where id = $1', [t2.id])
+    anotar(s2?.sena_estado === 'a_devolver' && /saldo/.test(s2?.devolucion_detalle || ''), 'Mercado Pago la rechazó: NO quedó devuelta, quedó "a devolver" con el motivo', JSON.stringify(s2))
+    anotar((await texto(p2)).includes('se está devolviendo'), 'el cliente ve que se está devolviendo (no que ya se devolvió)')
+    await p2.context().close()
+    await pB.goto(`${APP}/${SLUG_B}/admin/turnos`, { waitUntil: 'networkidle' })
+    const panel = await texto(pB)
+    anotar(panel.includes('Señas por devolver') && /saldo/.test(panel), 'la dueña la ve en "Señas por devolver", con el motivo')
+    await captura(pB, 'senas-por-devolver-compu')
+    await mp('/__control/config', { devoluciones: 'ok' })
+    await pB.getByRole('button', { name: 'Reintentar' }).first().click()
+    await pB.getByText('Listo: la seña quedó devuelta.').waitFor({ timeout: 30_000 })
+    anotar((await senaDe(t2.id))?.sena_estado === 'devuelta', '"Reintentar": ahora sí, devuelta')
+
+    // d. Mercado Pago la acepta pero queda procesando: no se marca devuelta hasta que la confirme.
+    const t3 = await conLink()
+    const pago3 = await pagarConMP(t3.id)
+    await mp('/__control/config', { devoluciones: 'en_curso' })
+    const p3 = await cancelarConElLink(t3.token)
+    await p3.context().close()
+    anotar((await senaDe(t3.id))?.sena_estado === 'a_devolver', 'devolución en curso: sigue "a devolver"')
+    await mp('/__control/estado', { id: pago3, estado: 'refunded' })
+    await avisar(pago3, localB)
+    anotar((await senaDe(t3.id))?.sena_estado === 'devuelta', 'cuando Mercado Pago avisa que está devuelto, queda devuelta')
+    await mp('/__control/config', { devoluciones: 'ok' })
+
+    // e. Por transferencia: el local confirma que la recibió, y la devuelve él.
+    const t4 = await conLink('transferencia')
+    const sesionB = await pB.context().cookies()
+    anotar(sesionB.length > 0, 'la dueña tiene sesión')
+    await pB.goto(`${APP}/${SLUG_B}/admin/turnos`, { waitUntil: 'networkidle' })
+    await q(`update public.turnos set sena_estado = 'pagada', estado = 'confirmado' where id = $1`, [t4.id])
+    await q(`select public.caja_del_turno($1, 'sena', null)`, [t4.id])
+    const p4 = await cancelarConElLink(t4.token)
+    anotar((await texto(p4)).includes('te la devuelve el local'), 'cancelado: al cliente le dice que la seña se la devuelve el local')
+    await p4.context().close()
+    anotar((await senaDe(t4.id))?.sena_estado === 'a_devolver', 'y queda "a devolver" (no hay devolución automática por transferencia)')
+    await pB.goto(`${APP}/${SLUG_B}/admin/turnos`, { waitUntil: 'networkidle' })
+    await pB.getByRole('button', { name: 'Ya la devolví' }).first().click()
+    await pB.getByText('Listo: la seña quedó como devuelta y salió de la caja.').waitFor({ timeout: 30_000 })
+    anotar((await senaDe(t4.id))?.sena_estado === 'devuelta' && await cajaDe(t4.id) === 'ingreso:sena,egreso:devolucion_sena', '"Ya la devolví": devuelta, y salió de la caja')
+
+    // f. Fuera de plazo (a 1 hora, con 2 de plazo): el link no cancela.
+    const t5 = await conLink()
+    const enUnaHora = await uno(`select to_char(now() at time zone 'America/Argentina/Buenos_Aires' + interval '1 hour', 'YYYY-MM-DD') as fecha,
+                                        to_char(date_trunc('minute', now() at time zone 'America/Argentina/Buenos_Aires' + interval '1 hour'), 'HH24:MI:SS') as hora`)
+    await q(`update public.turnos set fecha = $2, hora = $3 where id = $1`, [t5.id, enUnaHora.fecha, enUnaHora.hora])
+    const p5 = await nuevaPagina('celu')
+    await p5.goto(`${APP}/${SLUG_B}/mi-turno/${t5.token}`, { waitUntil: 'networkidle' })
+    anotar(await p5.getByRole('button', { name: 'Cancelar el turno' }).count() === 0 && (await texto(p5)).includes('Escribirle por WhatsApp'),
+      'a 1 hora (plazo de 2): no hay botón de cancelar, está el WhatsApp del local')
+    await p5.context().close()
   }
 
   // ─── 6. La tienda de B, comprando sin cuenta ───────────────────────────────
@@ -413,8 +542,8 @@ try {
   titulo('8. C, sin Mercado Pago (en el celu)')
   {
     const p = await nuevaPagina('celu')
+    await entrarEn(p, cliente, SLUG_C)
     await p.goto(`${APP}/${SLUG_C}/reservar`, { waitUntil: 'networkidle' })
-    await entrar(p, cliente)
     await elegirTurno(p, { servicio: 'Corte Cobros C', profesional: 'Beto C', hora: '11:00' })
     anotar(await p.getByText('Mercado Pago', { exact: true }).count() === 0 && await p.getByText('Transferencia', { exact: true }).count() === 1, 'la reserva ofrece solo transferencia')
     anotar(await p.getByRole('button', { name: 'Confirmar reserva' }).count() === 1, 'y el botón dice "Confirmar reserva"')
@@ -442,13 +571,15 @@ try {
     const cobrosAntes = (await cobrosCreados()).length
     const pedidosAntes = (await uno('select count(*)::int as n from public.pedidos where local_id = $1', [ROBLE])).n
     const p = await nuevaPagina('celu')
+    await entrarEn(p, cliente, 'roble')
     await p.goto(`${APP}/roble/reservar`, { waitUntil: 'networkidle' })
-    await entrar(p, cliente)
     await elegirTurno(p, {})
     anotar((await texto(p)).includes('(en la muestra no se cobra)'), 'la opción de Mercado Pago avisa que en la muestra no se cobra')
     await p.getByText('Mercado Pago', { exact: true }).click()
+    await conWhatsapp(p)
     await p.getByRole('button', { name: /Pagar seña/ }).click()
     await p.getByText('Es una muestra: no se cobró nada').waitFor({ timeout: 30_000 })
+    anotar(await p.locator('input[aria-label="El link de tu turno"]').count() === 1, 'y muestra el link del turno (en una muestra no sale el mail)')
     anotar((await texto(p)).includes('la plata te cae directo en tu cuenta'), 'la reserva termina en la pantalla de muestra, que explica cómo sería')
     anotar(await sinScrollDeCostado(p), 'en celu, sin scroll de costado')
     await captura(p, 'demo-reserva-muestra-celu')
@@ -508,6 +639,7 @@ try {
       await db.query(`delete from public.${tabla} where local_id = $1`, [local])
     }
   }
+  await db.query(`delete from public.turnos where local_id = $1 and cliente_email like $2`, [ROBLE, `%.${sello}@example.com`])
   if (robleConectado) await db.query(`delete from public.mp_conexion where local_id = $1 and access_token = 'APP_USR-FALSO-no-se-usa'`, [ROBLE])
   if (ids.length) {
     await db.query('delete from public.turnos where cliente_id = any($1::uuid[])', [ids])

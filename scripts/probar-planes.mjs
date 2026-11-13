@@ -230,16 +230,20 @@ try {
 
   // ─── 6. Reseñas verificadas ───────────────────────────────────────────────
   titulo('6. Reseñas verificadas')
+  // Desde la 0021 se reseña solo un turno que el local marcó "vino" (completado_at), hasta 14 días después.
   const turno = async (fecha, hora, extra = {}) => (await uno(
-    `insert into public.turnos (cliente_id, barbero_id, servicio_id, fecha, hora, local_id, estado, no_vino)
-     values ($1, $2, $3, $4, $5, $6, $7, $8) returning id`,
-    [extra.cliente ?? cliente.id, extra.barbero ?? ana.id, extra.servicio ?? corte.id, fecha, hora, L.id, extra.estado ?? 'confirmado', extra.noVino ?? false])).id
+    `insert into public.turnos (cliente_id, barbero_id, servicio_id, fecha, hora, local_id, estado, no_vino, completado_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9) returning id`,
+    [extra.cliente ?? cliente.id, extra.barbero ?? ana.id, extra.servicio ?? corte.id, fecha, hora, L.id, extra.estado ?? 'confirmado', extra.noVino ?? false,
+     extra.vino === false || extra.noVino ? null : (extra.completado ?? new Date().toISOString())])).id
   const ayer = await dia(-1)
   const t1 = await turno(ayer, '10:00')
   const t2 = await turno(ayer, '11:00', { barbero: beto.id, servicio: barba.id })
   const tCancelado = await turno(ayer, '12:00', { estado: 'cancelado' })
   const tNoVino = await turno(ayer, '13:00', { noVino: true })
-  const tFuturo = await turno(await dia(3), '10:00')
+  const tFuturo = await turno(await dia(3), '10:00', { vino: false })
+  const tSinMarcar = await turno(ayer, '14:00', { vino: false })
+  const tViejo = await turno(ayer, '15:00', { completado: new Date(Date.now() - 15 * 86_400_000).toISOString() })
   const r1 = await rpc(cliente.token, 'dejar_resena', { p_turno: t1, p_rating: 5, p_texto: 'Excelente corte' })
   const verificada = await uno(`select nombre, turno_id, cliente_id from public.resenas where turno_id = $1`, [t1])
   anotar(r1.ok && verificada?.cliente_id === cliente.id && verificada?.nombre === 'Carla C.', 'el cliente deja la reseña de su turno, con su nombre y la inicial del apellido', r1.mensaje || verificada?.nombre)
@@ -251,6 +255,10 @@ try {
   anotar(!repetida.ok && /Ya dejaste/.test(repetida.mensaje), 'una sola vez por turno', repetida.mensaje)
   anotar(!ajena.ok && /no es tuyo/.test(ajena.mensaje), 'nadie reseña un turno ajeno', ajena.mensaje)
   anotar(!futura.ok && !cancelada.ok && !sinIr.ok, 'ni uno que no pasó, ni uno cancelado, ni uno al que no fue', [futura.mensaje, cancelada.mensaje, sinIr.mensaje].join(' | '))
+  const sinMarcar = await rpc(cliente.token, 'dejar_resena', { p_turno: tSinMarcar, p_rating: 5, p_texto: 'Ya pasó la hora' })
+  const vieja = await rpc(cliente.token, 'dejar_resena', { p_turno: tViejo, p_rating: 5, p_texto: 'Hace mucho' })
+  anotar(!sinMarcar.ok && /marca que fuiste/.test(sinMarcar.mensaje), 'que haya pasado la hora no alcanza: el local tiene que marcar que vino (0021)', sinMarcar.mensaje)
+  anotar(!vieja.ok && /14 días/.test(vieja.mensaje), 'y hasta 14 días después de esa marca', vieja.mensaje)
   const resenaId = (await uno(`select id from public.resenas where turno_id = $1`, [t1])).id
   const editar = await pedir('PATCH', `/rest/v1/resenas?id=eq.${resenaId}`, { token: dueno.token, cuerpo: { texto: 'Malísimo' } })
   const borrar = await pedir('DELETE', `/rest/v1/resenas?id=eq.${resenaId}`, { token: dueno.token })

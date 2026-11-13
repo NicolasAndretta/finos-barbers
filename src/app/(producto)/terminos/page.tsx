@@ -72,8 +72,9 @@ export default function Terminos() {
           <li>Que lo que carga sea cierto: servicios, precios, horarios, dirección y datos de cobro.</li>
           <li>Tener derecho a usar el logo, las fotos y los textos que sube.</li>
           <li>
-            Su relación con sus clientes: la atención, las cancelaciones, su política de señas y las devoluciones. Las
-            dudas o reclamos sobre un turno se resuelven con el local.
+            Su relación con sus clientes: la atención y las dudas o reclamos sobre un turno se resuelven con el local.
+            El local elige con cuánta anticipación se puede cancelar un turno (entre 2 y 48 horas) y lo ve el cliente
+            antes de reservar.
           </li>
           <li>Cuidar las claves de su cuenta y las de su equipo.</li>
           <li>Tratar los datos de sus clientes según la <A href="/privacidad">política de privacidad</A> y la Ley 25.326.</li>
@@ -89,18 +90,28 @@ export default function Terminos() {
           </li>
           <li><strong>Por transferencia:</strong> el pago es directo entre el cliente y el local, que lo marca como recibido.</li>
           <li>{n} no cobra comisión por turno.</li>
-          <li>Las devoluciones de una seña o de una compra las decide y las hace el local.</li>
+          <li>
+            <strong>Si el turno se cancela a tiempo</strong> (el cliente dentro del plazo del local, o el local), la seña se
+            devuelve: la pagada con Mercado Pago, por Mercado Pago, de la cuenta del local; la pagada por transferencia o
+            en efectivo, la devuelve el local. Si el cliente pide cancelar cuando ya pasó el plazo, lo decide el local.
+          </li>
+          <li>Las devoluciones de una compra de la tienda las decide y las hace el local.</li>
         </ul>
       </Seccion>
 
       <Seccion titulo="7. Para quien reserva un turno">
         <ul>
-          <li>Para reservar, hoy se crea una cuenta con nombre, apellido y mail.</li>
+          <li>Para reservar no hace falta una cuenta: alcanza con tu nombre, tu WhatsApp y tu mail. Si tenés cuenta, la podés usar.</li>
           <li>Al reservar, el local recibe tus datos para atenderte y gestionar tu turno.</li>
-          <li>Podés cancelar desde &ldquo;Mis turnos&rdquo; mientras el turno no haya pasado. Si dejaste una seña, rige la política del local.</li>
           <li>
-            Podés dejar una reseña de un turno al que fuiste. Tiene que ser verdadera y respetuosa: el local puede
-            ocultarla, y nosotros podemos sacar una reseña que sea ofensiva o ilegal.
+            Cada turno tiene un link propio, que te mostramos al reservar y te mandamos por mail. Con él podés verlo y
+            cancelarlo hasta el plazo que eligió el local; si dejaste una seña y cancelás a tiempo, se te devuelve. Después
+            de ese plazo, avisale al local.
+          </li>
+          <li>
+            Podés dejar una reseña de un turno al que fuiste, cuando el local marca que fuiste y hasta 14 días después.
+            Tiene que ser verdadera y respetuosa: el local puede ocultarla, y nosotros podemos sacar una reseña que sea
+            ofensiva o ilegal.
           </li>
         </ul>
       </Seccion>

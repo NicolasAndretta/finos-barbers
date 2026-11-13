@@ -15,7 +15,7 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase'
 import { getProfile, getUser, rutaLogin } from '@/lib/auth'
 import type { Profile } from '@/types'
-import type { DuenoDelLocal, ResumenLocal, RolEquipo } from '@/lib/plataforma-datos'
+import type { DuenoDelLocal, ResumenLocal, RolEquipo, Solicitud } from '@/lib/plataforma-datos'
 
 export * from '@/lib/plataforma-datos'
 
@@ -62,3 +62,23 @@ export const getResumenLocales = cache(async (): Promise<ResumenLocal[]> => {
   }))
 })
 
+type FilaSolicitud = {
+  id: string; tipo: Solicitud['tipo']; codigo: string; nombre: string; mail: string; local_texto: string
+  detalle: string | null; creada_at: string; vence_at: string
+  respondida_at: string | null; respondida_por: string | null; nota: string | null
+}
+
+/**
+ * Los pedidos de baja y de arrepentimiento (migración 0019): primero los que
+ * faltan responder, el que vence antes arriba. Para quien no es del equipo, vacío.
+ */
+export const getSolicitudes = cache(async (): Promise<Solicitud[]> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('solicitudes_del_equipo')
+  if (error) throw new Error(`No se pudieron leer los pedidos: ${error.message}`)
+  return ((data ?? []) as FilaSolicitud[]).map((f) => ({
+    id: f.id, tipo: f.tipo, codigo: f.codigo, nombre: f.nombre, mail: f.mail, local: f.local_texto,
+    detalle: f.detalle, creadaAt: f.creada_at, venceAt: f.vence_at,
+    respondidaAt: f.respondida_at, respondidaPor: f.respondida_por, nota: f.nota,
+  }))
+})

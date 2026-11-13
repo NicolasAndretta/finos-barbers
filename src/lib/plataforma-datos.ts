@@ -37,6 +37,33 @@ export type ResumenLocal = {
   plan: 'basico' | 'pro' | 'premium'
 }
 
+/** Un pedido de baja o de arrepentimiento (migración 0019), con la forma que usa la web. */
+export type Solicitud = {
+  id: string
+  tipo: 'baja' | 'arrepentimiento'
+  codigo: string
+  nombre: string
+  mail: string
+  local: string
+  detalle: string | null
+  creadaAt: string
+  venceAt: string
+  respondidaAt: string | null
+  respondidaPor: string | null
+  nota: string | null
+}
+
+/**
+ * "te quedan 5 h" / "te quedan 40 min" / "venció hace 2 h": cuánto falta para
+ * responder un pedido (tiene 24 horas).
+ */
+export function cuantoFaltaParaResponder(vence: string, ahora: number = Date.now()): { texto: string; urgente: boolean; vencido: boolean } {
+  const minutos = Math.round((new Date(vence).getTime() - ahora) / 60_000)
+  const enPalabras = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h` : `${Math.max(m, 1)} min`)
+  if (minutos <= 0) return { texto: `venció hace ${enPalabras(-minutos)}`, urgente: true, vencido: true }
+  return { texto: `quedan ${enPalabras(minutos)}`, urgente: minutos < 6 * 60, vencido: false }
+}
+
 /** Lo que la plataforma necesita de cada plan para elegirlo. */
 export type OpcionDePlan = { codigo: ResumenLocal['plan']; nombre: string; precioUsd: number; maxProfesionales: number | null }
 

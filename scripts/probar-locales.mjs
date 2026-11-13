@@ -160,12 +160,16 @@ try {
   const fecha = (() => { const d = new Date(); d.setDate(d.getDate() + 10); while (d.getDay() !== 1) d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10) })()
   {
     const p = await nuevaPagina('celu')
+    // Reservar no pide sesión (Fase 7b): se ve el formulario, con el link para entrar.
     await p.goto(`${APP}/${SLUG}/reservar`, { waitUntil: 'networkidle' })
+    anotar(new URL(p.url()).pathname === `/${SLUG}/reservar` && (await texto(p)).includes('Esmaltado semipermanente'), 'sin sesión, la reserva se ve igual (no manda al login)')
+    await p.goto(`${APP}/${SLUG}/turnos`, { waitUntil: 'networkidle' })
     const u = new URL(p.url())
-    anotar(u.pathname === '/login' && u.searchParams.get('next') === `/${SLUG}/reservar` && u.searchParams.get('local') === SLUG, 'sin sesión, va al login con a dónde volver')
+    anotar(u.pathname === '/login' && u.searchParams.get('next') === `/${SLUG}/turnos` && u.searchParams.get('local') === SLUG, '"Mis turnos" sin sesión: va al login con a dónde volver')
     anotar(await p.locator(`svg[aria-label="${NOMBRE}"]`).count() > 0, 'el login muestra el logo del local nuevo')
     await entrar(p, cliente)
-    anotar(new URL(p.url()).pathname === `/${SLUG}/reservar`, 'después de entrar, vuelve a la reserva del local nuevo')
+    anotar(new URL(p.url()).pathname === `/${SLUG}/turnos`, 'después de entrar, vuelve a sus turnos del local nuevo')
+    await p.goto(`${APP}/${SLUG}/reservar`, { waitUntil: 'networkidle' })
 
     titulo('5. El cliente reserva en el local nuevo')
     const t = await texto(p)
@@ -177,6 +181,7 @@ try {
     await p.fill('input[type="date"]', fecha)
     await p.getByRole('button', { name: '11:00', exact: true }).click({ timeout: 30_000 })
     await p.getByText('Transferencia', { exact: true }).click()
+    await p.fill('input[name="telefono"]', '1123456789')
     await p.getByRole('button', { name: 'Confirmar reserva' }).click()
     await p.getByText('¡Turno reservado!').waitFor({ timeout: 30_000 })
     anotar((await texto(p)).includes('mica.unas.prueba'), 'la confirmación muestra el alias del local nuevo')
@@ -232,8 +237,7 @@ try {
     await p.goto(`${APP}/tienda`, { waitUntil: 'networkidle' })
     anotar(new URL(p.url()).pathname === '/roble/tienda', 'el link viejo /tienda lleva a /roble/tienda')
     await p.goto(`${APP}/reservar`, { waitUntil: 'networkidle' })
-    const u = new URL(p.url())
-    anotar(u.pathname === '/login' && u.searchParams.get('next') === '/roble/reservar', 'el link viejo /reservar lleva a la reserva de Roble (pasando por el login)')
+    anotar(new URL(p.url()).pathname === '/roble/reservar', 'el link viejo /reservar lleva a la reserva de Roble (sin pasar por el login)')
     await p.context().close()
   }
 } catch (e) {

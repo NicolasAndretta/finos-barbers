@@ -1,32 +1,44 @@
 ﻿'use client'
 
 import React, { useState, useTransition, useEffect, useRef } from 'react'
-import { useRouter } from 'next/navigation'
-import { getDisponibilidad, crearReserva, type MetodoPago } from '@/app/actions/reservas'
+import Link from 'next/link'
+import { getDisponibilidad, crearReserva, type MetodoPago, type ResultadoReserva } from '@/app/actions/reservas'
 import { ahoraEnZona, sumarDias, MENSAJE_SIN_HORARIOS, type MotivoSinHorarios } from '@/lib/horarios'
 import { Spinner } from '@/components/ui/Spinner'
 import { useLocal } from '@/components/local/LocalProvider'
-import { rutaLocal } from '@/lib/local-datos'
+import { rutaLocal, whatsappLink } from '@/lib/local-datos'
 import { conMayuscula } from '@/lib/rubros'
 import { formatPrecio } from '@/lib/format'
+import { plazoEnPalabras } from '@/lib/turnos-datos'
+import { LinkDelTurno, guardarLinkDelTurno } from '@/components/client/LinkDelTurno'
 import type { ModoDeCobro } from '@/lib/cobros'
 
 type Servicio = { id: string; nombre: string; duracion_minutos: number; precio: number; descripcion: string }
 type Barbero = { id: string; nombre: string; apellido: string }
+type Listo = Extract<ResultadoReserva, { ok: true }>
 
 /**
+ * Reservar un turno, con cuenta o sin ella (Fase 7b).
+ *
  * `cobro` dice cómo cobra la seña este local (lo decide el servidor, ver
  * lib/cobros.ts):
  *   online          → Mercado Pago o transferencia;
  *   muestra         → una demo: se puede elegir Mercado Pago para verlo, pero
  *                     no se cobra nada;
  *   sin_mercadopago → solo transferencia.
+ *
+ * `cliente`: si hay sesión, el nombre y el mail de la cuenta (para completar
+ * los datos). El WhatsApp se pide siempre: no está en la cuenta.
  */
-export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servicio[], barberos: Barbero[], cobro: ModoDeCobro }) {
+export function ReservaForm({ servicios, barberos, cobro, cliente }: {
+  servicios: Servicio[]
+  barberos: Barbero[]
+  cobro: ModoDeCobro
+  cliente: { nombre: string; email: string } | null
+}) {
   // El local de la página: su seña, su alias y sus palabras ("barbero", "manicura").
   const local = useLocal()
   const Profesional = conMayuscula(local.palabras.profesional)
-  const router = useRouter()
   const [step, setStep] = useState(1)
   const [servicioSeleccionado, setServicioSeleccionado] = useState<Servicio | null>(null)
   const [barberoSeleccionado, setBarberoSeleccionado] = useState<Barbero | null>(null)
@@ -38,9 +50,9 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
   const [isPending, startTransition] = useTransition()
   const [isLoadingHorarios, setIsLoadingHorarios] = useState(false)
   const [errorMsg, setErrorMsg] = useState('')
+  const [tope, setTope] = useState(false)
   const [metodoPago, setMetodoPago] = useState<MetodoPago>(cobro === 'sin_mercadopago' ? 'transferencia' : 'mercadopago')
-  // metodo: 'transferencia', 'mercadopago' (no se pudo abrir el pago) o 'muestra' (una demo).
-  const [confirmacion, setConfirmacion] = useState<{ metodo: string; sena: number; alias: string } | null>(null)
+  const [listo, setListo] = useState<Listo | null>(null)
   const avisoRef = useRef<HTMLDivElement>(null)
 
   // El aviso de error está arriba del formulario y el botón de confirmar
@@ -69,13 +81,15 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
 
   async function handleConfirmar(formData: FormData) {
     setErrorMsg('')
+    setTope(false)
     startTransition(async () => {
       const res = await crearReserva(formData)
-      if ('error' in res && res.error) {
+      if ('error' in res) {
         setErrorMsg(res.error)
+        setTope(Boolean(res.tope))
         // Si otro ocupó el horario mientras el cliente decidía, se vuelve a
         // pedir la lista para que elija entre los que de verdad quedan libres.
-        if ('horarioOcupado' in res && barberoSeleccionado && servicioSeleccionado) {
+        if (res.horarioOcupado && barberoSeleccionado && servicioSeleccionado) {
           setHoraSeleccionada('')
           getDisponibilidad(barberoSeleccionado.id, fecha, servicioSeleccionado.id)
             .then((d) => { setHorarios(d.horarios); setMotivo(d.motivo) })
@@ -83,28 +97,23 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
         }
         return
       }
-      if ('mp' in res && res.mp && res.url_checkout) {
-        window.location.href = res.url_checkout
+      // Antes de ir a Mercado Pago: el link queda guardado en este navegador,
+      // porque la vuelta no trae datos en la dirección.
+      guardarLinkDelTurno(local.slug, res.link)
+      if (res.urlCheckout) {
+        window.location.href = res.urlCheckout
         return
       }
-      if ('muestra' in res && res.muestra) {
-        setConfirmacion({ metodo: 'muestra', sena: res.sena ?? 0, alias: '' })
-        return
-      }
-      if ('metodo' in res) {
-        setConfirmacion({
-          metodo: res.metodo as string,
-          sena: (res.sena as number) ?? 0,
-          alias: (res.alias as string) ?? local.aliasPago,
-        })
-      } else {
-        router.push(rutaLocal(local.slug, '/turnos?reserva=success'))
-      }
+      setListo(res)
     })
   }
 
+  const campo = 'w-full bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2.5 text-white placeholder:text-zinc-600 focus:ring-2 focus:ring-white/20 focus:border-white outline-none'
+
+  if (listo) return <Confirmacion listo={listo} />
+
   return (
-    <div className="w-full max-w-2xl mx-auto bg-zinc-950 border border-zinc-900 rounded-2xl p-6 md:p-8 shadow-xl">
+    <div className="w-full max-w-2xl mx-auto bg-zinc-950 border border-zinc-900 rounded-2xl p-5 sm:p-6 md:p-8 shadow-xl text-left">
       <div className="flex items-center justify-between mb-8">
         {[1, 2, 3].map((num) => (
           <div key={num} className="flex flex-col items-center gap-2">
@@ -121,6 +130,11 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
       {errorMsg && (
         <div ref={avisoRef} className="mb-6 p-4 rounded-lg bg-red-950/30 border border-red-800/50 text-red-400 text-sm">
           {errorMsg}
+          {tope && local.whatsapp && (
+            <a href={whatsappLink(local)} target="_blank" rel="noopener noreferrer" className="block mt-2 font-semibold text-red-300 underline underline-offset-2">
+              Escribile al local por WhatsApp
+            </a>
+          )}
         </div>
       )}
 
@@ -134,13 +148,13 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
                 setServicioSeleccionado(s)
                 setStep(2)
               }}
-              className="w-full text-left p-4 rounded-xl border border-zinc-800 bg-zinc-900/50 hover:bg-zinc-900 hover:border-white/30 transition-all flex justify-between items-center"
+              className="w-full text-left p-4 rounded-xl border border-zinc-800 bg-zinc-900/50 hover:bg-zinc-900 hover:border-white/30 transition-all flex justify-between items-center gap-3"
             >
-              <div>
+              <div className="min-w-0">
                 <p className="font-bold text-zinc-100">{s.nombre}</p>
                 <p className="text-xs text-zinc-400 mt-1">{s.descripcion}</p>
               </div>
-              <div className="text-right">
+              <div className="text-right shrink-0">
                 <p className="font-bold text-white">{formatPrecio(s.precio)}</p>
                 <p className="text-xs text-zinc-500 mt-1">{s.duracion_minutos} min</p>
               </div>
@@ -157,7 +171,7 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
             </button>
             <h2 className="text-xl font-bold text-white">¿Con quién te atendés?</h2>
           </div>
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4">
             {barberos.map((b) => (
               <button
                 key={b.id}
@@ -207,7 +221,7 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
                   <Spinner className="w-6 h-6 text-white" />
                 </div>
               ) : horarios.length > 0 ? (
-                <div className="grid grid-cols-4 gap-3">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 sm:gap-3">
                   {horarios.map((h) => (
                     <button
                       key={h}
@@ -226,7 +240,7 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
             </div>
           )}
 
-          {horaSeleccionada && !confirmacion && (() => {
+          {horaSeleccionada && (() => {
             const sena = Math.round((servicioSeleccionado.precio * local.senaPorcentaje) / 100)
             // La seña se paga siempre por adelantado — sin opción de pagar en el local.
             // Mercado Pago aparece solo si el local cobra online (o, en una demo, para mostrarlo).
@@ -237,98 +251,157 @@ export function ReservaForm({ servicios, barberos, cobro }: { servicios: Servici
               { value: 'transferencia', label: 'Transferencia', desc: local.aliasPago ? `Alias ${local.aliasPago}` : 'El local te pasa los datos para transferir' },
             ]
             return (
-            <div className="pt-6 border-t border-zinc-900">
-              <h3 className="text-lg font-bold text-white mb-4">Resumen</h3>
-              <div className="space-y-2 text-sm text-zinc-400 mb-5 bg-zinc-900/50 p-4 rounded-xl">
-                <p><strong className="text-zinc-200">Servicio:</strong> {servicioSeleccionado.nombre} ({formatPrecio(servicioSeleccionado.precio)})</p>
-                <p><strong className="text-zinc-200">{Profesional}:</strong> {barberoSeleccionado.nombre} {barberoSeleccionado.apellido}</p>
-                <p><strong className="text-zinc-200">Fecha:</strong> {fecha.split('-').reverse().join('/')}</p>
-                <p><strong className="text-zinc-200">Hora:</strong> {horaSeleccionada}</p>
-                <div className="pt-2 mt-2 border-t border-zinc-800 flex justify-between items-center">
-                  <span>Seña ({local.senaPorcentaje}%) para reservar</span>
-                  <span className="text-amber-400 font-bold text-base">{formatPrecio(sena)}</span>
-                </div>
-                <p className="text-xs text-zinc-600">El resto ({formatPrecio(servicioSeleccionado.precio - sena)}) se abona en el local.</p>
-              </div>
-
-              <p className="text-sm font-semibold text-white mb-3">¿Cómo querés dejar la seña?</p>
-              <div className="space-y-2 mb-5">
-                {metodos.map(m => (
-                  <label key={m.value}
-                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
-                      metodoPago === m.value ? 'border-amber-500/60 bg-amber-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700'
-                    }`}>
-                    <input type="radio" name="metodo_radio" value={m.value} checked={metodoPago === m.value}
-                      onChange={() => setMetodoPago(m.value)} className="mt-0.5 accent-amber-500" />
-                    <div>
-                      <p className="text-white text-sm font-semibold">{m.label}</p>
-                      <p className="text-zinc-500 text-xs">{m.desc}</p>
-                    </div>
-                  </label>
-                ))}
-              </div>
-
-              <form action={handleConfirmar}>
-                <input type="hidden" name="local" value={local.slug} />
-                <input type="hidden" name="servicio_id" value={servicioSeleccionado.id} />
-                <input type="hidden" name="barbero_id" value={barberoSeleccionado.id} />
-                <input type="hidden" name="fecha" value={fecha} />
-                <input type="hidden" name="hora" value={horaSeleccionada} />
-                <input type="hidden" name="metodo_pago" value={metodoPago} />
-                <button
-                  type="submit"
-                  disabled={isPending}
-                  className="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-3 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg"
-                >
-                  {isPending && <Spinner className="w-5 h-5 text-zinc-950" />}
-                  {metodoPago === 'mercadopago' ? `Pagar seña ${formatPrecio(sena)}` : 'Confirmar reserva'}
-                </button>
-              </form>
-            </div>
-            )
-          })()}
-
-          {confirmacion && (
-            <div className="pt-6 border-t border-zinc-900 text-center">
-              <div className="w-16 h-16 mx-auto rounded-full bg-emerald-500/15 flex items-center justify-center mb-4">
-                <svg className="w-8 h-8 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <h3 className="text-xl font-bold text-white">¡Turno reservado!</h3>
-              {confirmacion.metodo === 'muestra' ? (
-                // Una demo: se muestra cómo sería el pago, sin cobrar nada (decisión 5).
-                <div className="mt-3 text-sm text-zinc-400 max-w-md mx-auto space-y-2">
-                  <p className="inline-block rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-300">Es una muestra: no se cobró nada</p>
-                  <p>
-                    En tu local, acá se abre Mercado Pago, se paga la seña de <span className="text-amber-400 font-bold">{formatPrecio(confirmacion.sena)}</span> y
-                    la plata te cae directo en tu cuenta.
-                  </p>
-                </div>
-              ) : (
-                <div className="mt-3 text-sm text-zinc-400">
-                  {confirmacion.metodo === 'mercadopago' && (
-                    <p className="mb-2">No pudimos abrir el pago de Mercado Pago en este momento.</p>
-                  )}
-                  {confirmacion.alias ? (
+            <form action={handleConfirmar} className="pt-6 border-t border-zinc-900 flex flex-col gap-5">
+              <div>
+                <h3 className="text-lg font-bold text-white mb-4">Resumen</h3>
+                <div className="space-y-2 text-sm text-zinc-400 bg-zinc-900/50 p-4 rounded-xl">
+                  <p><strong className="text-zinc-200">Servicio:</strong> {servicioSeleccionado.nombre} ({formatPrecio(servicioSeleccionado.precio)})</p>
+                  <p><strong className="text-zinc-200">{Profesional}:</strong> {barberoSeleccionado.nombre} {barberoSeleccionado.apellido}</p>
+                  <p><strong className="text-zinc-200">Fecha:</strong> {fecha.split('-').reverse().join('/')}</p>
+                  <p><strong className="text-zinc-200">Hora:</strong> {horaSeleccionada}</p>
+                  {sena > 0 && (
                     <>
-                      <p>Para confirmarlo, transferí la seña de <span className="text-amber-400 font-bold">{formatPrecio(confirmacion.sena)}</span> al alias:</p>
-                      <p className="mt-2 inline-block max-w-full break-all bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2 text-white font-mono">{confirmacion.alias}</p>
-                      <p className="mt-2 text-xs text-zinc-600">Mandanos el comprobante por WhatsApp y listo.</p>
+                      <div className="pt-2 mt-2 border-t border-zinc-800 flex justify-between items-center gap-3">
+                        <span>Seña ({local.senaPorcentaje}%) para reservar</span>
+                        <span className="text-amber-400 font-bold text-base">{formatPrecio(sena)}</span>
+                      </div>
+                      <p className="text-xs text-zinc-600">El resto ({formatPrecio(servicioSeleccionado.precio - sena)}) se abona en el local.</p>
                     </>
-                  ) : (
-                    <p>Para confirmarlo, el local te pasa los datos para transferir la seña de <span className="text-amber-400 font-bold">{formatPrecio(confirmacion.sena)}</span>.</p>
                   )}
+                </div>
+              </div>
+
+              <fieldset className="flex flex-col gap-3">
+                <legend className="text-sm font-semibold text-white mb-1">Tus datos</legend>
+                {!cliente && (
+                  <p className="text-xs text-zinc-500">
+                    No hace falta crear una cuenta.{' '}
+                    <Link href={`/login?local=${local.slug}&next=${encodeURIComponent(rutaLocal(local.slug, '/reservar'))}`} className="text-zinc-300 underline underline-offset-2">
+                      ¿Ya tenés cuenta? Entrá
+                    </Link>
+                  </p>
+                )}
+                <label className="flex flex-col gap-1.5">
+                  <span className="text-xs text-zinc-400">Nombre y apellido</span>
+                  <input name="nombre" required minLength={2} maxLength={80} autoComplete="name" defaultValue={cliente?.nombre ?? ''} className={campo} />
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs text-zinc-400">WhatsApp (con código de área)</span>
+                    <input name="telefono" type="tel" required inputMode="tel" autoComplete="tel" maxLength={30} placeholder="11 2345-6789" className={campo} />
+                  </label>
+                  <label className="flex flex-col gap-1.5">
+                    <span className="text-xs text-zinc-400">Mail (te mandamos el turno)</span>
+                    <input name="email" type="email" required maxLength={200} autoComplete="email" defaultValue={cliente?.email ?? ''} className={campo} />
+                  </label>
+                </div>
+                {/* Campo trampa para robots: una persona no lo ve ni lo completa. */}
+                <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+                  <label>No completar<input name="sitio" tabIndex={-1} autoComplete="off" /></label>
+                </div>
+              </fieldset>
+
+              {sena > 0 && (
+                <div>
+                  <p className="text-sm font-semibold text-white mb-3">¿Cómo querés dejar la seña?</p>
+                  <div className="space-y-2">
+                    {metodos.map(m => (
+                      <label key={m.value}
+                        className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors ${
+                          metodoPago === m.value ? 'border-amber-500/60 bg-amber-500/5' : 'border-zinc-800 bg-zinc-900/50 hover:border-zinc-700'
+                        }`}>
+                        <input type="radio" name="metodo_radio" value={m.value} checked={metodoPago === m.value}
+                          onChange={() => setMetodoPago(m.value)} className="mt-0.5 accent-amber-500" />
+                        <div className="min-w-0">
+                          <p className="text-white text-sm font-semibold">{m.label}</p>
+                          <p className="text-zinc-500 text-xs break-words">{m.desc}</p>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
                 </div>
               )}
-              <button onClick={() => router.push(rutaLocal(local.slug, '/turnos'))}
-                className="mt-6 bg-white hover:bg-zinc-200 text-zinc-950 font-bold px-6 py-3 rounded-xl transition-colors">
-                Ver mis turnos
+
+              <p className="text-xs text-zinc-500">
+                Podés cancelarlo hasta {plazoEnPalabras(local.cancelacionHoras)} del turno, con el link que te damos al
+                reservar{sena > 0 ? '. Si lo cancelás a tiempo, se te devuelve la seña' : ''}.
+              </p>
+
+              <input type="hidden" name="local" value={local.slug} />
+              <input type="hidden" name="servicio_id" value={servicioSeleccionado.id} />
+              <input type="hidden" name="barbero_id" value={barberoSeleccionado.id} />
+              <input type="hidden" name="fecha" value={fecha} />
+              <input type="hidden" name="hora" value={horaSeleccionada} />
+              <input type="hidden" name="metodo_pago" value={sena > 0 ? metodoPago : 'transferencia'} />
+              <button
+                type="submit"
+                disabled={isPending}
+                className="w-full bg-amber-500 hover:bg-amber-400 text-zinc-950 font-bold py-3 rounded-xl transition-all disabled:opacity-50 flex items-center justify-center gap-2 shadow-lg"
+              >
+                {isPending && <Spinner className="w-5 h-5 text-zinc-950" />}
+                {sena > 0 && metodoPago === 'mercadopago' ? `Pagar seña ${formatPrecio(sena)}` : 'Confirmar reserva'}
               </button>
-            </div>
-          )}
+            </form>
+            )
+          })()}
         </div>
       )}
+    </div>
+  )
+}
+
+/** La pantalla de "listo": el estado del turno, la seña si falta, y el link, siempre. */
+function Confirmacion({ listo }: { listo: Listo }) {
+  const local = useLocal()
+  const pendiente = listo.estado === 'pendiente'
+  return (
+    <div className="w-full max-w-2xl mx-auto bg-zinc-950 border border-zinc-900 rounded-2xl p-5 sm:p-6 md:p-8 shadow-xl flex flex-col items-center gap-5 text-center" role="status">
+      <div className="w-16 h-16 rounded-full bg-emerald-500/15 flex items-center justify-center">
+        <svg className="w-8 h-8 text-emerald-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
+        </svg>
+      </div>
+      <div>
+        <h3 className="text-xl font-bold text-white">{pendiente ? '¡Turno reservado!' : '¡Turno confirmado!'}</h3>
+        {pendiente && !listo.muestra && <p className="text-sm text-zinc-400 mt-1">Queda confirmado cuando entra la seña.</p>}
+      </div>
+
+      {listo.muestra ? (
+        // Una demo: se muestra cómo sería el pago, sin cobrar nada.
+        <div className="text-sm text-zinc-400 max-w-md space-y-2">
+          <p className="inline-block rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-300">Es una muestra: no se cobró nada</p>
+          <p>
+            En tu local, acá se abre Mercado Pago, se paga la seña de <span className="text-amber-400 font-bold">{formatPrecio(listo.sena)}</span> y
+            la plata te cae directo en tu cuenta.
+          </p>
+        </div>
+      ) : pendiente ? (
+        <div className="text-sm text-zinc-400 max-w-md">
+          {listo.sinMercadoPago && <p className="mb-2">No pudimos abrir el pago de Mercado Pago en este momento.</p>}
+          {listo.alias ? (
+            <>
+              <p>Para confirmarlo, transferí la seña de <span className="text-amber-400 font-bold">{formatPrecio(listo.sena)}</span> al alias:</p>
+              <p className="mt-2 inline-block max-w-full break-all bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2 text-white font-mono">{listo.alias}</p>
+              <p className="mt-2 text-xs text-zinc-600">Mandale el comprobante al local por WhatsApp y listo.</p>
+            </>
+          ) : (
+            <p>Para confirmarlo, el local te pasa los datos para transferir la seña de <span className="text-amber-400 font-bold">{formatPrecio(listo.sena)}</span>.</p>
+          )}
+        </div>
+      ) : null}
+
+      <LinkDelTurno link={listo.link} nombreLocal={local.nombre} />
+
+      <p className="text-xs text-zinc-500 max-w-md">
+        {listo.mail
+          ? 'También te lo mandamos por mail.'
+          : 'No pudimos mandarte el mail: guardate el link ahora.'}{' '}
+        Podés cancelarlo hasta {plazoEnPalabras(listo.cancelacionHoras)} del turno.
+      </p>
+
+      <a href={listo.link} className="bg-white hover:bg-zinc-200 text-zinc-950 font-bold px-6 py-3 rounded-xl transition-colors">
+        Ver mi turno
+      </a>
     </div>
   )
 }

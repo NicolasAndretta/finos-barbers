@@ -118,15 +118,19 @@ try {
   await q(`insert into public.membresias (user_id, local_id, rol, barbero_id) values ($1, $2, 'barbero', $3)`, [c.barbero.id, ROBLE, b1.id])
   await q(`insert into public.equipo (user_id, rol) values ($1, 'comercial'), ($2, 'admin')`, [c.comercial.id, c.admin.id])
 
-  // El cliente reserva en los dos locales, como en la app (con su sesión).
+  // El cliente reserva en los dos locales, como en la app: desde la Fase 7b
+  // reserva el servidor, con reservar_turno (0020), a nombre de su cuenta.
   const reservar = async (local, barbero, servicio, hora) => {
-    const r = await pedir('POST', '/rest/v1/turnos', {
-      token: c.cliente.token,
-      cuerpo: { cliente_id: c.cliente.id, barbero_id: barbero, servicio_id: servicio, fecha: '2031-03-01', hora,
-                estado: 'pendiente', metodo_pago: 'transferencia', sena_monto: 100, sena_estado: 'pendiente', local_id: local },
+    const r = await pedir('POST', '/rest/v1/rpc/reservar_turno', {
+      llave: MAESTRA,
+      cuerpo: {
+        p_local: local, p_barbero: barbero, p_servicio: servicio, p_fecha: '2031-03-01', p_hora: hora, p_metodo: 'transferencia',
+        p_cliente: c.cliente.id, p_nombre: 'Cliente Aislamiento', p_telefono: '5491100000077',
+        p_email: `cliente.aislamiento.${sello}@example.com`, p_token: `aislamiento-${sello}-${hora}-${local}`.padEnd(43, 'x'),
+      },
     })
     if (!r.ok) throw new Error(`el cliente no pudo reservar (${r.estado}: ${JSON.stringify(r.datos).slice(0, 120)})`)
-    return r.datos[0].id
+    return r.datos.id
   }
   const tA1 = await reservar(ROBLE, b1.id, servicioA, '10:00:00') // en la agenda del barbero de prueba
   const tA2 = await reservar(ROBLE, b2.id, servicioA, '11:00:00') // en la agenda de otro barbero
@@ -368,8 +372,13 @@ try {
   anotar(!(await intentar('cliente', 'PATCH', `/rest/v1/turnos?id=eq.${tGuardia}`, { estado: 'cancelado', fecha: '2031-05-05' })) &&
     (await uno('select estado from public.turnos where id = $1', [tGuardia])).estado === 'pendiente',
     'al cancelar, el cliente NO puede cambiar también la fecha')
-  anotar(await intentar('cliente', 'PATCH', `/rest/v1/turnos?id=eq.${tGuardia}`, { estado: 'cancelado' }),
-    'el cliente sí cancela su turno')
+  anotar(!(await intentar('cliente', 'PATCH', `/rest/v1/turnos?id=eq.${tGuardia}`, { estado: 'cancelado' })),
+    'el cliente ya no cancela escribiendo en la tabla (0022): pasa por la función, que controla el plazo')
+  const ajeno = await pedir('POST', '/rest/v1/rpc/cancelar_turno_propio', { token: c.duenoB.token, cuerpo: { p_turno: tGuardia } })
+  anotar(!ajeno.ok, 'nadie cancela como propio un turno de otro')
+  const propio = await pedir('POST', '/rest/v1/rpc/cancelar_turno_propio', { token: c.cliente.token, cuerpo: { p_turno: tGuardia } })
+  anotar(propio.ok && (await uno('select estado from public.turnos where id = $1', [tGuardia])).estado === 'cancelado',
+    'el cliente sí cancela su turno, con cancelar_turno_propio', propio.ok ? '' : JSON.stringify(propio.datos))
 
   // ─── 5. Las cuentas de barbero, sin el mecanismo temporal (Fase 4b) ───────
   // Lo que es cada uno en cada local lo dice SOLO su membresía: tocar el

@@ -1,38 +1,28 @@
 'use client'
 
 /**
- * El formulario del botón de arrepentimiento y del botón de baja (Disp.
- * 954/2025): sin registrarse ni iniciar sesión.
+ * El formulario del botón de arrepentimiento y del botón de baja: sin
+ * registrarse ni iniciar sesión.
  *
- * Al completarlo, la página le da a la persona el código de su solicitud y le
- * arma el mensaje para mandarlo por mail o por WhatsApp (los canales del
- * producto, src/lib/producto.ts). No se guarda en la base: la solicitud llega
- * cuando la persona lo manda, y el equipo confirma por el mismo medio dentro de
- * las 24 horas. Guardarla sola en la base queda anotado como mejora (necesita
- * una migración): docs/PASE-RETOQUE.md.
+ * Al mandarlo, el pedido queda guardado (migración 0019) y la página le da a la
+ * persona su código en el momento. El equipo lo ve en la plataforma y responde
+ * dentro de las 24 horas, al mail que dejó.
+ *
+ * Los botones de mail y de WhatsApp quedan como una copia para la persona: ya
+ * no hacen falta para que el pedido llegue.
  */
 
-import React, { useState } from 'react'
+import React, { useState, useTransition } from 'react'
+import { registrarSolicitud, type TipoDeSolicitud } from '@/app/actions/solicitudes'
+import { Spinner } from '@/components/ui/Spinner'
 
-type Tipo = 'arrepentimiento' | 'baja'
-
-const QUE: Record<Tipo, { titulo: string; prefijo: string; boton: string }> = {
-  arrepentimiento: { titulo: 'Solicitud de arrepentimiento', prefijo: 'ARR', boton: 'Pedir el arrepentimiento' },
-  baja: { titulo: 'Solicitud de baja', prefijo: 'BAJ', boton: 'Pedir la baja' },
-}
-
-/** RT-BAJ-261104-K7Q2: el tipo, la fecha y 4 caracteres al azar (sin los que se confunden). */
-function nuevoCodigo(tipo: Tipo): string {
-  const letras = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
-  const azar = new Uint32Array(4)
-  crypto.getRandomValues(azar)
-  const hoy = new Date()
-  const fecha = `${String(hoy.getFullYear()).slice(2)}${String(hoy.getMonth() + 1).padStart(2, '0')}${String(hoy.getDate()).padStart(2, '0')}`
-  return `RT-${QUE[tipo].prefijo}-${fecha}-${[...azar].map((n) => letras[n % letras.length]).join('')}`
+const QUE: Record<TipoDeSolicitud, { titulo: string; boton: string }> = {
+  arrepentimiento: { titulo: 'Solicitud de arrepentimiento', boton: 'Pedir el arrepentimiento' },
+  baja: { titulo: 'Solicitud de baja', boton: 'Pedir la baja' },
 }
 
 export function SolicitudForm({ tipo, producto, mail, whatsapp }: {
-  tipo: Tipo
+  tipo: TipoDeSolicitud
   producto: string
   /** El mail del producto, o null si todavía no está cargado. */
   mail: string | null
@@ -41,23 +31,33 @@ export function SolicitudForm({ tipo, producto, mail, whatsapp }: {
 }) {
   const [codigo, setCodigo] = useState<string | null>(null)
   const [texto, setTexto] = useState('')
+  const [error, setError] = useState('')
   const [copiado, setCopiado] = useState(false)
+  const [pendiente, startTransition] = useTransition()
 
   function enviar(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const datos = new FormData(e.currentTarget)
+    datos.set('tipo', tipo)
     const valor = (k: string) => String(datos.get(k) ?? '').trim()
-    const nuevo = nuevoCodigo(tipo)
-    const lineas = [
-      `${QUE[tipo].titulo} de ${producto}`,
-      `Código: ${nuevo}`,
-      `Nombre: ${valor('nombre')}`,
-      `Mail: ${valor('mail')}`,
-      `Local: ${valor('local')}`,
-      valor('detalle') ? `Detalle: ${valor('detalle')}` : '',
-    ].filter(Boolean)
-    setTexto(lineas.join('\n'))
-    setCodigo(nuevo)
+    setError('')
+    startTransition(async () => {
+      const r = await registrarSolicitud(datos)
+      if (r.error || !r.codigo) {
+        setError(r.error ?? 'No pudimos registrar el pedido. Probá de nuevo.')
+        return
+      }
+      const lineas = [
+        `${QUE[tipo].titulo} de ${producto}`,
+        `Código: ${r.codigo}`,
+        `Nombre: ${valor('nombre')}`,
+        `Mail: ${valor('mail')}`,
+        `Local: ${valor('local')}`,
+        valor('detalle') ? `Detalle: ${valor('detalle')}` : '',
+      ].filter(Boolean)
+      setTexto(lineas.join('\n'))
+      setCodigo(r.codigo)
+    })
   }
 
   async function copiar() {
@@ -71,48 +71,33 @@ export function SolicitudForm({ tipo, producto, mail, whatsapp }: {
 
   if (codigo) {
     const asunto = `${QUE[tipo].titulo} ${codigo}`
+    const secundario = 'inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-6 py-3.5 font-semibold text-white transition-colors'
     return (
       <div className="rounded-2xl border border-amber-400/30 bg-zinc-900/60 p-6 sm:p-8 flex flex-col gap-5" role="status">
         <div>
-          <p className="text-sm text-zinc-400">El código de tu solicitud:</p>
+          <p className="text-sm text-zinc-400">Tu pedido quedó registrado. Este es su código:</p>
           <p className="font-mono text-2xl sm:text-3xl font-bold text-amber-400 mt-1 break-all">{codigo}</p>
         </div>
         <p className="text-zinc-200 leading-relaxed">
-          <strong className="text-white">Para que nos llegue, mandala ahora</strong> con uno de estos botones. Te
-          confirmamos por el mismo medio dentro de las 24 horas, con este código.
+          <strong className="text-white">No hace falta que hagas nada más.</strong> Te respondemos dentro de las 24
+          horas, al mail que dejaste, con este código.
         </p>
+        <p className="text-sm text-zinc-400">Si querés, guardate una copia o mandánosla también por acá:</p>
         <div className="flex flex-col sm:flex-row gap-3">
           {mail && (
-            <a
-              href={`mailto:${mail}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`}
-              className="inline-flex items-center justify-center rounded-xl bg-amber-400 hover:bg-amber-300 px-6 py-3.5 font-bold text-zinc-950 transition-colors"
-            >
+            <a href={`mailto:${mail}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(texto)}`} className={secundario}>
               Mandar por mail
             </a>
           )}
           {whatsapp && (
-            <a
-              href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-6 py-3.5 font-semibold text-white transition-colors"
-            >
+            <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(texto)}`} target="_blank" rel="noopener noreferrer" className={secundario}>
               Mandar por WhatsApp
             </a>
           )}
-          <button
-            type="button"
-            onClick={copiar}
-            className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-6 py-3.5 font-semibold text-white transition-colors"
-          >
+          <button type="button" onClick={copiar} className={secundario}>
             {copiado ? 'Copiado' : 'Copiar el texto'}
           </button>
         </div>
-        {!mail && !whatsapp && (
-          <p className="text-amber-200 text-sm">
-            Todavía no hay un mail ni un WhatsApp cargados para recibirla: copiá el texto y guardalo.
-          </p>
-        )}
         <pre className="whitespace-pre-wrap break-words rounded-xl bg-zinc-950 border border-white/5 p-4 text-sm text-zinc-300 font-mono">{texto}</pre>
       </div>
     )
@@ -124,27 +109,39 @@ export function SolicitudForm({ tipo, producto, mail, whatsapp }: {
       <p className="text-sm text-zinc-400">No hace falta registrarte ni iniciar sesión.</p>
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-white">Nombre y apellido</span>
-        <input name="nombre" required autoComplete="name" className={campo} />
+        <input name="nombre" required minLength={2} maxLength={120} autoComplete="name" className={campo} />
       </label>
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-white">Tu mail</span>
-        <input name="mail" type="email" required autoComplete="email" className={campo} />
+        <input name="mail" type="email" required maxLength={200} autoComplete="email" className={campo} />
       </label>
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-white">Nombre de tu local</span>
-        <input name="local" required className={campo} placeholder="Por ejemplo: Barbería El Tano" />
+        <input name="local" required maxLength={120} className={campo} placeholder="Por ejemplo: Barbería El Tano" />
       </label>
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-white">
           {tipo === 'baja' ? 'Algo que quieras contarnos' : 'Algo que quieras aclarar'}{' '}
           <span className="font-normal text-zinc-500">(opcional)</span>
         </span>
-        <textarea name="detalle" rows={3} className={campo} />
+        <textarea name="detalle" rows={3} maxLength={1000} className={campo} />
       </label>
+      {/* Campo trampa para robots: una persona no lo ve ni lo completa. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label>
+          No completar
+          <input name="sitio" tabIndex={-1} autoComplete="off" />
+        </label>
+      </div>
+      {error && (
+        <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300">{error}</p>
+      )}
       <button
         type="submit"
-        className="inline-flex items-center justify-center rounded-xl bg-amber-400 hover:bg-amber-300 px-6 py-3.5 font-bold text-zinc-950 transition-colors"
+        disabled={pendiente}
+        className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 px-6 py-3.5 font-bold text-zinc-950 transition-colors"
       >
+        {pendiente && <Spinner className="h-4 w-4 text-zinc-950" />}
         {QUE[tipo].boton}
       </button>
     </form>

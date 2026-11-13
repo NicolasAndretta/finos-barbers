@@ -11,6 +11,9 @@
  *   POST /checkout/preferences   armar un cobro
  *   GET  /v1/payments/:id        cómo está un pago. Como el de verdad: un pago
  *                                solo lo ve la cuenta que lo cobró
+ *   POST /v1/payments/:id/refunds devolver un pago entero (0021). Como el de
+ *                                verdad: con la misma X-Idempotency-Key no
+ *                                devuelve dos veces, y solo la cuenta que cobró
  *
  * Y la "caja" donde se paga:
  *   GET  /checkout?pref=...      botones Aprobar / Pendiente / Rechazar. Al
@@ -19,7 +22,7 @@
  *
  * Para las pruebas (scripts/probar-cobros.mjs), un tablero de control:
  *   POST /__control/reset        empezar de cero
- *   POST /__control/config       { avisos: true|false, fallarRenovacion: true|false }
+ *   POST /__control/config       { avisos, fallarRenovacion, devoluciones: 'ok' | 'sin_saldo' | 'en_curso' }
  *   POST /__control/pago         crear un pago a medida (otro monto, otra cuenta...)
  *   POST /__control/estado       cambiarle el estado a un pago (por ejemplo, devolverlo)
  *   POST /__control/avisar       mandarle a la app el aviso de un pago
@@ -54,8 +57,10 @@ function empezarDeCero() {
     renovaciones: new Map(), // refresh token → cuenta
     preferencias: new Map(), // id → { cuenta, cuerpo }
     pagos: new Map(),        // id → pago
+    devoluciones: new Map(), // clave de idempotencia → devolución
     registro: [],            // lo que pidió la app
-    config: { avisos: true, fallarRenovacion: false },
+    // devoluciones: ok (se devuelve), sin_saldo (Mercado Pago la rechaza), en_curso (queda procesando)
+    config: { avisos: true, fallarRenovacion: false, devoluciones: 'ok' },
   }
 }
 empezarDeCero()
@@ -221,6 +226,26 @@ const servidor = http.createServer(async (req, res) => {
         vuelta.searchParams.set(k, String(v))
       }
       return irA(res, vuelta.toString())
+    }
+    const devolver = /^\/v1\/payments\/([^/]+)\/refunds$/.exec(ruta)
+    if (req.method === 'POST' && devolver) {
+      const cuenta = cuentaDelToken(req)
+      const clave = req.headers['x-idempotency-key'] || ''
+      const pago = estado.pagos.get(decodeURIComponent(devolver[1]))
+      await leerCuerpo(req)
+      anotar('pidió una devolución', { cuenta, pago: pago?.id ?? null, clave, modo: estado.config.devoluciones })
+      if (!cuenta) return json(res, 401, { message: 'invalid_token' })
+      if (!pago || pago.cuenta !== cuenta) return json(res, 404, { message: 'Payment not found' })
+      // La misma clave: la misma devolución, sin devolver dos veces.
+      if (clave && estado.devoluciones.has(clave)) return json(res, 201, estado.devoluciones.get(clave))
+      if (estado.config.devoluciones === 'sin_saldo') return json(res, 400, { message: 'insufficient_amount', status: 400 })
+      if (pago.status === 'refunded') return json(res, 400, { message: 'Payment already refunded', status: 400 })
+      const enCurso = estado.config.devoluciones === 'en_curso'
+      const devolucion = { id: nuevoId(), payment_id: pago.id, amount: pago.monto, status: enCurso ? 'in_process' : 'approved' }
+      if (clave) estado.devoluciones.set(clave, devolucion)
+      if (!enCurso) pago.status = 'refunded'
+      anotar('devolvió', { pago: pago.id, estado: devolucion.status })
+      return json(res, 201, devolucion)
     }
     if (req.method === 'GET' && ruta.startsWith('/v1/payments/')) {
       const cuenta = cuentaDelToken(req)

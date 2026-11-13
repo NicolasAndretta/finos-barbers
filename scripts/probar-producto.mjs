@@ -170,18 +170,26 @@ try {
   }
   await t.context().close()
 
+  // Desde la 0019 el pedido queda guardado en la base: un mail de prueba propio,
+  // que se borra al final (la base acepta hasta 3 por día con el mismo mail).
+  const MAIL_PEDIDO = `carla.producto.${Date.now()}@example.com`
   for (const [ruta, prefijo] of [['/baja', 'BAJ'], ['/arrepentimiento', 'ARR']]) {
     const pb = await nuevaPagina(390)
     await pb.goto(`${APP}${ruta}`, { waitUntil: 'networkidle' })
     await pb.fill('input[name="nombre"]', 'Carla Prueba')
-    await pb.fill('input[name="mail"]', 'carla@example.com')
+    await pb.fill('input[name="mail"]', MAIL_PEDIDO)
     await pb.fill('input[name="local"]', 'Barbería de Prueba')
     await pb.click('form button[type="submit"]')
     const estado = pb.locator('[role="status"]')
     await estado.waitFor({ timeout: 10_000 })
     const contenido = await estado.innerText()
-    anotar(new RegExp(`RT-${prefijo}-\\d{6}-[A-Z0-9]{4}`).test(contenido) && contenido.includes('Carla Prueba') && contenido.includes('Barbería de Prueba'),
+    const codigo = contenido.match(new RegExp(`RT-${prefijo}-\\d{6}-[A-Z0-9]{4}`))?.[0]
+    anotar(Boolean(codigo) && contenido.includes('Carla Prueba') && contenido.includes('Barbería de Prueba'),
       `${ruta}: sin registrarse, da el código de la solicitud con sus datos`)
+    const guardado = codigo ? (await q('select tipo, mail, vence_at - creada_at as plazo from public.solicitudes where codigo = $1', [codigo]))[0] : null
+    anotar(guardado?.tipo === (prefijo === 'BAJ' ? 'baja' : 'arrepentimiento') && guardado?.mail === MAIL_PEDIDO && guardado?.plazo?.hours === 24,
+      `${ruta}: el pedido quedó guardado en la base, con 24 horas para responderlo (0019)`)
+    anotar(contenido.includes('No hace falta que hagas nada más'), `${ruta}: y le dice que no hace falta mandarlo`)
     if (HAY_MAIL) anotar((await estado.locator('a[href^="mailto:"]').count()) > 0, `${ruta}: el pedido se puede mandar por mail`)
     if (HAY_WHATSAPP) anotar((await estado.locator('a[href^="https://wa.me/"]').count()) > 0, `${ruta}: y por WhatsApp`)
     if (ruta === '/baja') await pb.screenshot({ path: resolve(CAPTURAS, 'producto-baja-celu.png'), fullPage: true })
@@ -189,8 +197,8 @@ try {
   }
 
   // ─── 5. La base: los nombres de las páginas nuevas, reservados ──────────
-  titulo('5. La base no deja crear un local con esos nombres (0018)')
-  for (const slug of ['terminos', 'privacidad', 'arrepentimiento', 'baja']) {
+  titulo('5. La base no deja crear un local con esos nombres (0018 y 0019)')
+  for (const slug of ['terminos', 'privacidad', 'arrepentimiento', 'baja', 'solicitudes', 'diag-ip', 'nuevo']) {
     await q('begin')
     let frenado = false
     try { await q(`insert into public.locales (slug, nombre) values ($1, 'Prueba')`, [slug]) } catch (e) { frenado = e.constraint === 'locales_slug_no_reservado' }
@@ -212,6 +220,7 @@ try {
   console.error(`\n✗ La prueba se cortó: ${e.message}`)
 } finally {
   await navegador.close()
+  await db.query(`delete from public.solicitudes where mail like 'carla.producto.%@example.com'`).catch(() => {})
   await db.end()
 }
 

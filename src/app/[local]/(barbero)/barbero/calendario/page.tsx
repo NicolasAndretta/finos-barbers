@@ -1,6 +1,7 @@
 import React from 'react'
 import { getMisTurnos } from '@/app/actions/barbero-panel'
 import { formatPrecio } from '@/lib/format'
+import { clienteDelTurno } from '@/lib/turnos-datos'
 
 export const dynamic = 'force-dynamic'
 
@@ -59,7 +60,7 @@ export default async function BarberoCalendarioPage({ params }: { params: Promis
                     <div className="flex-1 border-l border-zinc-900 pl-4">
                       <p className="text-white font-bold">{t.servicios?.nombre ?? 'Servicio'}</p>
                       <p className="text-zinc-400 text-sm">
-                        {t.profiles?.nombre} {t.profiles?.apellido}
+                        {clienteDelTurno(t).nombre}
                       </p>
                     </div>
                     <div className="text-right flex flex-col items-end gap-1.5">

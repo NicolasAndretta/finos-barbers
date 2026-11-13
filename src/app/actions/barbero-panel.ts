@@ -25,6 +25,7 @@ export async function getMisTurnos(slug: string) {
     .from('turnos')
     .select(`
       id, fecha, hora, estado,
+      cliente_nombre,
       profiles ( nombre, apellido ),
       servicios ( nombre, duracion_minutos, precio )
     `)

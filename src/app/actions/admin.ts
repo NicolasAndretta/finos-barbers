@@ -2,10 +2,16 @@
 
 import { createClient } from '@/lib/supabase'
 import { exigirPermiso, requireProfile } from '@/lib/auth'
-import { sendConfirmacionTurno, sendCancelacionTurno, datosDelLocal } from '@/lib/resend'
+import { sendConfirmacionTurno, datosDelLocal } from '@/lib/resend'
 import { getLocal, localDeAccion } from '@/lib/local'
 import { refrescarLocales } from '@/lib/refrescar'
 import { ahoraEnZona } from '@/lib/horarios'
+import { clienteDelTurno } from '@/lib/turnos-datos'
+import { devolverSena } from '@/lib/cobros'
+import { trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
+
+const esId = (v: unknown): v is string =>
+  typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 
 // Panel de administración de UN local. Las que listan o crean reciben el
 // nombre corto del local (el de la dirección) y revisan el permiso ahí. Las
@@ -45,6 +51,16 @@ export async function adminGetTurnos(slug: string, filters?: {
       sena_monto,
       sena_estado,
       no_vino,
+      completado_at,
+      cobrado_at,
+      cancelado_por,
+      cancelacion_horas,
+      devolucion_detalle,
+      mp_payment_id,
+      cliente_id,
+      cliente_nombre,
+      cliente_telefono,
+      cliente_email,
       profiles ( nombre, apellido, email ),
       barberos ( nombre, apellido ),
       servicios ( nombre, duracion_minutos, precio )
@@ -92,14 +108,20 @@ async function localDelTurno(slug: string | undefined, localId: string) {
   return local && local.id === localId ? local : null
 }
 
+/**
+ * Confirmar a mano un turno pendiente (el que espera la seña). Desde la 0021 no
+ * anota nada en la caja: la caja guarda plata que entró (la seña, cuando se
+ * confirma que se pagó; el saldo, con "Cobrado").
+ */
 export async function adminConfirmarTurno(turnoId: string, slug?: string) {
-  const adminProfile = await requireProfile()
+  await requireProfile()
   const supabase = await createClient()
 
   const { data: turno, error: getErr } = await supabase
     .from('turnos')
     .select(`
-      id, local_id, fecha, hora, estado,
+      id, local_id, fecha, hora, estado, cancelacion_horas,
+      cliente_id, cliente_nombre, cliente_email,
       profiles ( nombre, apellido, email ),
       barberos ( nombre, apellido ),
       servicios ( nombre, precio )
@@ -121,41 +143,21 @@ export async function adminConfirmarTurno(turnoId: string, slug?: string) {
 
   const [year, month, day] = turno.fecha.split('-')
   const fechaLegible = `${day}/${month}/${year}`
-  const cliente = (Array.isArray(turno.profiles) ? turno.profiles[0] : turno.profiles) as { nombre: string; apellido: string; email: string }
+  const cliente = clienteDelTurno(turno)
   const barbero = (Array.isArray(turno.barberos) ? turno.barberos[0] : turno.barberos) as { nombre: string; apellido: string }
   const servicio = (Array.isArray(turno.servicios) ? turno.servicios[0] : turno.servicios) as { nombre: string; precio: number }
 
   const localDelMail = await localDelTurno(slug, turno.local_id)
   if (localDelMail) await sendConfirmacionTurno({
     ...datosDelLocal(localDelMail),
-    nombreCliente: `${cliente.nombre} ${cliente.apellido}`,
+    nombreCliente: cliente.nombre,
     emailCliente: cliente.email,
     nombreBarbero: `${barbero.nombre} ${barbero.apellido}`,
     servicio: servicio.nombre,
     fecha: fechaLegible,
-    hora: formatHora(turno.hora)
+    hora: formatHora(turno.hora),
+    cancelacionHoras: turno.cancelacion_horas ?? 2,
   })
-
-  // Auto-registro financiero: evita duplicados si ya existe una transacción para este turno
-  const { data: txExistente } = await supabase
-    .from('transacciones')
-    .select('id')
-    .eq('turno_id', turnoId)
-    .maybeSingle()
-
-  if (!txExistente) {
-    await supabase.from('transacciones').insert({
-      local_id:    turno.local_id,
-      tipo:        'ingreso',
-      categoria:   'servicios',
-      monto:       servicio.precio,
-      descripcion: `Turno: ${cliente.nombre} ${cliente.apellido} — ${servicio.nombre}`,
-      fecha:       turno.fecha,
-      origen:      'turno',
-      turno_id:    turnoId,
-      created_by:  adminProfile.id,
-    })
-  }
 
   refrescarLocales()
   return { success: true }
@@ -163,81 +165,112 @@ export async function adminConfirmarTurno(turnoId: string, slug?: string) {
 
 /**
  * Marca la seña de un turno como pagada (transferencia/efectivo confirmados a
- * mano por el admin). Confirma el turno si estaba pendiente. Idempotente.
+ * mano por el local). Confirma el turno si estaba pendiente y la seña entra a
+ * la caja. Idempotente.
  */
 export async function adminConfirmarSena(turnoId: string) {
   await requireProfile()
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
   const supabase = await createClient()
-
-  const { data: turno, error: getErr } = await supabase
-    .from('turnos')
-    .select('id, estado, sena_estado')
-    .eq('id', turnoId)
-    .single()
-
-  if (getErr || !turno) return { error: 'Turno no encontrado' }
-  if (turno.sena_estado === 'pagada') return { success: true }
-
-  const { data: cambiados, error: updErr } = await supabase
-    .from('turnos')
-    .update({
-      sena_estado: 'pagada',
-      ...(turno.estado === 'pendiente' ? { estado: 'confirmado' } : {}),
-    })
-    .eq('id', turnoId)
-    .select('id')
-
-  if (updErr) return { error: updErr.message }
-  if (!cambiados?.length) return { error: 'No tenés permiso para cambiar este turno.' }
-
+  // confirmar_sena_manual (0021): revisa el permiso, confirma el turno y anota
+  // la seña en la caja, todo junto.
+  const { error } = await supabase.rpc('confirmar_sena_manual', { p_turno: turnoId })
+  if (error) return { error: error.message }
   refrescarLocales()
   return { success: true }
 }
 
-export async function adminCancelarTurno(turnoId: string, slug?: string) {
+export type MotivoCancelacion = 'local' | 'cliente_fuera_de_plazo'
+
+/**
+ * El local cancela un turno (0021):
+ *   local                   lo cancela el local: si la seña estaba pagada, se devuelve siempre;
+ *   cliente_fuera_de_plazo  lo pidió el cliente cuando ya no podía cancelar solo:
+ *                           el local elige si devuelve la seña (`devolver`).
+ * Después: la devolución por Mercado Pago (si corresponde) y el mail al cliente.
+ */
+export async function adminCancelarTurno(turnoId: string, slug: string, motivo: MotivoCancelacion = 'local', devolver = true) {
   await requireProfile()
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
+  if (motivo !== 'local' && motivo !== 'cliente_fuera_de_plazo') return { error: 'Decí quién cancela el turno.' }
   const supabase = await createClient()
 
-  const { data: turno, error: getErr } = await supabase
+  const { data, error } = await supabase.rpc('cancelar_turno_local', { p_turno: turnoId, p_motivo: motivo, p_devolver: devolver })
+  if (error) return { error: error.message }
+  const r = data as { turno: string; local: string; sena: SenaAlCancelar }
+  if (r.sena === 'ya_estaba') return { error: 'El turno ya está cancelado' }
+
+  const local = await localDelTurno(slug, r.local)
+  const despues = local ? await trasCancelar(local, turnoId, r.sena) : null
+
+  refrescarLocales()
+  return { success: true, sena: r.sena, devolucion: despues?.devolucion ?? null }
+}
+
+/** Las señas que el local debe devolver (0021): las que quedaron "a devolver". */
+export async function adminGetSenasPorDevolver(slug: string) {
+  const local = await localDeAccion(slug)
+  await exigirPermiso(local, 'operaPrivado')
+  const supabase = await createClient()
+  const { data, error } = await supabase
     .from('turnos')
     .select(`
-      id, local_id, fecha, hora, estado,
+      id, fecha, hora, sena_monto, metodo_pago, mp_payment_id, devolucion_pedida_at, devolucion_detalle,
+      cliente_id, cliente_nombre, cliente_telefono, cliente_email,
       profiles ( nombre, apellido, email ),
-      barberos ( nombre, apellido ),
       servicios ( nombre )
     `)
-    .eq('id', turnoId)
-    .single()
+    .eq('local_id', local.id)
+    .eq('sena_estado', 'a_devolver')
+    .order('devolucion_pedida_at', { ascending: true })
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((t) => ({
+    id: t.id as string,
+    fecha: t.fecha as string,
+    hora: String(t.hora).slice(0, 5),
+    monto: Number(t.sena_monto ?? 0),
+    porMercadoPago: Boolean(t.mp_payment_id),
+    detalle: (t.devolucion_detalle as string | null) ?? '',
+    servicio: (Array.isArray(t.servicios) ? t.servicios[0] : t.servicios)?.nombre ?? '',
+    cliente: clienteDelTurno(t),
+  }))
+}
 
-  if (getErr || !turno) return { error: 'Turno no encontrado' }
-  if (turno.estado === 'cancelado') return { error: 'El turno ya está cancelado' }
+/** Volver a pedirle a Mercado Pago la devolución de una seña que no salió. */
+export async function adminReintentarDevolucion(turnoId: string, slug: string) {
+  const local = await localDeAccion(slug)
+  await exigirPermiso(local, 'operaPrivado')
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
+  // Con la sesión: que el turno sea de este local y lo pueda ver quien pide.
+  const supabase = await createClient()
+  const { data: turno } = await supabase.from('turnos').select('id').eq('id', turnoId).eq('local_id', local.id).maybeSingle()
+  if (!turno) return { error: 'Turno no encontrado' }
+  const resultado = await devolverSena(local.id, turnoId)
+  refrescarLocales()
+  return { success: true, resultado }
+}
 
-  const { data: cancelados, error: updErr } = await supabase
-    .from('turnos')
-    .update({ estado: 'cancelado' })
-    .eq('id', turnoId)
-    .select('id')
+/** El local anota que devolvió la seña él mismo (transferencia o efectivo). Sale de la caja. */
+export async function adminMarcarSenaDevuelta(turnoId: string) {
+  await requireProfile()
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('marcar_sena_devuelta', { p_turno: turnoId })
+  if (error) return { error: error.message }
+  refrescarLocales()
+  return { success: true }
+}
 
-  if (updErr) return { error: updErr.message }
-  if (!cancelados?.length) return { error: 'No tenés permiso para cancelar este turno.' }
-
-  const [year, month, day] = turno.fecha.split('-')
-  const fechaLegible = `${day}/${month}/${year}`
-  const cliente = (Array.isArray(turno.profiles) ? turno.profiles[0] : turno.profiles) as { nombre: string; apellido: string; email: string }
-  const barbero = (Array.isArray(turno.barberos) ? turno.barberos[0] : turno.barberos) as { nombre: string; apellido: string }
-  const servicio = (Array.isArray(turno.servicios) ? turno.servicios[0] : turno.servicios) as { nombre: string }
-
-  const localDelMail = await localDelTurno(slug, turno.local_id)
-  if (localDelMail) await sendCancelacionTurno({
-    ...datosDelLocal(localDelMail),
-    nombreCliente: `${cliente.nombre} ${cliente.apellido}`,
-    emailCliente: cliente.email,
-    nombreBarbero: `${barbero.nombre} ${barbero.apellido}`,
-    servicio: servicio.nombre,
-    fecha: fechaLegible,
-    hora: formatHora(turno.hora)
-  })
-
+/**
+ * "Cobrado" (0021): el local cobró lo que faltaba (el precio menos la seña
+ * pagada) y entra a la caja. `cobrado = false` lo deshace.
+ */
+export async function adminCobrarSaldo(turnoId: string, cobrado: boolean) {
+  await requireProfile()
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('cobrar_saldo_turno', { p_turno: turnoId, p_cobrado: cobrado })
+  if (error) return { error: error.message }
   refrescarLocales()
   return { success: true }
 }
@@ -362,6 +395,9 @@ export async function adminGetCalendario(slug: string, fechaInicio: string, fech
       hora,
       estado,
       barbero_id,
+      cliente_nombre,
+      cliente_telefono,
+      cliente_email,
       profiles ( nombre, apellido, email ),
       barberos ( id, nombre, apellido ),
       servicios ( nombre, duracion_minutos, precio )
@@ -407,7 +443,7 @@ export async function adminGetClientes(slug: string) {
 
 export async function adminCrearTurno(formData: FormData) {
   const local = await localDeAccion(formData.get('local'))
-  const adminProfile = await exigirPermiso(local, 'operaPrivado')
+  await exigirPermiso(local, 'operaPrivado')
 
   const cliente_id = formData.get('cliente_id') as string
   const barbero_id = formData.get('barbero_id') as string
@@ -438,6 +474,10 @@ export async function adminCrearTurno(formData: FormData) {
       fecha,
       hora: `${hora}:00`,
       estado: 'confirmado',
+      // Los datos del cliente quedan en el turno, como en los que se reservan solos (0020).
+      cliente_nombre: cliente ? [cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || null : null,
+      cliente_email: cliente?.email ?? null,
+      cancelacion_horas: local.cancelacionHoras,
     })
     .select()
     .single()
@@ -461,24 +501,11 @@ export async function adminCrearTurno(formData: FormData) {
       servicio: servicio.nombre,
       fecha: fechaLegible,
       hora,
+      cancelacionHoras: local.cancelacionHoras,
     })
   }
 
-  // Auto-registro financiero al crear turno confirmado
-  if (servicio) {
-    await supabase.from('transacciones').insert({
-      local_id:    local.id,
-      tipo:        'ingreso',
-      categoria:   'servicios',
-      monto:       (servicio as { nombre: string; precio: number }).precio,
-      descripcion: `Turno: ${cliente?.nombre ?? ''} ${cliente?.apellido ?? ''} — ${servicio.nombre}`.trim(),
-      fecha,
-      origen:      'turno',
-      turno_id:    data.id,
-      created_by:  adminProfile.id,
-    })
-  }
-
+  // Sin caja (0021): el turno no es plata cobrada. Entra con "Cobrado".
   refrescarLocales()
   return { success: true, turnoId: data.id }
 }
@@ -531,39 +558,23 @@ export async function adminGetStats(slug: string) {
     totalClientes: totalClientes || 0,
   }
 }
+export type Asistencia = 'vino' | 'no_vino' | 'ninguna'
+
 /**
- * "No vino" (Fase 7): lo marca quien opera el local, en un turno que ya pasó y
- * no se canceló. Sirve para los reportes (cuántos no vienen). Se puede
- * desmarcar. La base deja tocarlo solo a quien opera el local.
+ * "Vino" y "No vino" (0021): los marca quien opera el local, en turnos que ya
+ * empezaron y no se cancelaron. "Vino" habilita la reseña (14 días) y no anota
+ * plata en la caja. Uno o varios turnos (los que el local seleccionó); los que
+ * no cumplen se saltean. Devuelve cuántos se marcaron.
  */
-export async function adminMarcarNoVino(turnoId: string, noVino: boolean, slug: string) {
+export async function adminMarcarAsistencia(turnoIds: string[], marca: Asistencia, slug: string) {
   const local = await localDeAccion(slug)
   await exigirPermiso(local, 'operaPrivado')
+  const ids = [...new Set(turnoIds)].filter(esId)
+  if (!ids.length) return { error: 'Elegí al menos un turno.' }
+  if (!['vino', 'no_vino', 'ninguna'].includes(marca)) return { error: 'Esa marca no existe.' }
   const supabase = await createClient()
-
-  const { data: turno } = await supabase
-    .from('turnos')
-    .select('id, local_id, fecha, hora, estado')
-    .eq('id', turnoId)
-    .eq('local_id', local.id)
-    .maybeSingle()
-  if (!turno) return { error: 'Turno no encontrado' }
-  if (turno.estado === 'cancelado') return { error: 'Un turno cancelado no se marca.' }
-  const ahora = ahoraEnZona(local.zonaHoraria)
-  const [h, m] = String(turno.hora).split(':').map(Number)
-  if (turno.fecha > ahora.fecha || (turno.fecha === ahora.fecha && h * 60 + m > ahora.minutos)) {
-    return { error: 'Se marca después de la hora del turno.' }
-  }
-
-  const { data: marcados, error } = await supabase
-    .from('turnos')
-    .update({ no_vino: noVino })
-    .eq('id', turnoId)
-    .eq('local_id', local.id)
-    .select('id')
+  const { data, error } = await supabase.rpc('marcar_asistencia', { p_turnos: ids, p_marca: marca })
   if (error) return { error: error.message }
-  if (!marcados?.length) return { error: 'No tenés permiso para marcar este turno.' }
-
   refrescarLocales()
-  return { success: true }
+  return { success: true, marcados: Number(data ?? 0) }
 }

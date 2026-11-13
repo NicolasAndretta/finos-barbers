@@ -55,7 +55,6 @@ const editor = (r, L) => administra(r, L) || r === 'comercial'
 const operaPrivado = (r, L) => administra(r, L) || (r === 'comercial' && L === 'D')
 /** El local se muestra al público: en demo o activo; suspendido no. */
 const publico = (L) => L === 'B' || L === 'D'
-const conSesion = (r) => r !== 'visitante'
 const nadie = () => false
 
 /**
@@ -74,10 +73,12 @@ const REGLAS = {
   horarios: { ver: (r, L) => editor(r, L) || publico(L), crear: editor, cambiar: editor, borrar: editor },
   // Las ausencias (vacaciones, feriados) son privadas: el motivo no lo ve el público.
   ausencias: { ver: editor, crear: editor, cambiar: editor, borrar: editor },
-  // Cualquiera con sesión reserva en un local público, a su nombre (así anda la reserva).
+  // Desde la 0022 nadie reserva escribiendo en la tabla: se reserva con
+  // reservar_turno (0020), que llama solo el servidor. Crea directo quien opera
+  // el local (el turno a mano desde el panel).
   turnos: {
     ver: (r, L, f, uid) => operaPrivado(r, L) || f.cliente_id === uid,
-    crear: (r, L) => (conSesion(r) && publico(L)) || operaPrivado(r, L),
+    crear: operaPrivado,
     cambiar: operaPrivado, borrar: administra,
   },
   pedidos: { ver: (r, L, f, uid) => operaPrivado(r, L) || f.user_id === uid, crear: operaPrivado, cambiar: operaPrivado, borrar: administra },
@@ -125,6 +126,16 @@ const FUNCIONES_REVISADAS = {
   'cambiar_plan(p_local uuid, p_plan text)': 'en una muestra, el equipo; en un local activo, solo el admin (y revisa los profesionales)',
   'dejar_resena(p_turno uuid, p_rating integer, p_texto text)': 'solo el cliente de ESE turno, después del turno, una vez, si el plan trae reseñas',
   'reporte_del_local(p_local uuid, p_desde date, p_hasta date)': 'solo quien opera el local, y si el plan trae reportes: solo cuentas',
+  // Los pedidos de baja y arrepentimiento (0019): los lee y los marca solo el equipo.
+  'solicitudes_del_equipo()': 'solo el equipo (si no, vacía)',
+  'marcar_solicitud_respondida(p_solicitud uuid, p_nota text)': 'solo el equipo; un pedido se marca una vez',
+  // Cancelar, la seña, "vino" y la caja (0021). Lo prueba en detalle probar-sin-cuenta.mjs.
+  'cancelar_turno_propio(p_turno uuid)': 'solo el cliente de ESE turno, dentro del plazo del turno',
+  'cancelar_turno_local(p_turno uuid, p_motivo text, p_devolver boolean)': 'solo quien opera el local del turno',
+  'marcar_asistencia(p_turnos uuid[], p_marca text)': 'solo quien opera el local de cada turno, y solo turnos que ya empezaron',
+  'cobrar_saldo_turno(p_turno uuid, p_cobrado boolean)': 'solo quien opera el local del turno',
+  'confirmar_sena_manual(p_turno uuid)': 'solo quien opera el local del turno',
+  'marcar_sena_devuelta(p_turno uuid)': 'solo quien opera el local del turno, y solo una seña a devolver',
   'handle_new_user()': 'función de un disparador: Postgres no deja llamarla desde afuera',
   'rls_auto_enable()': 'función de un disparador de eventos de producción: no se puede llamar desde afuera',
 }
@@ -362,7 +373,7 @@ try {
 
   // ─── 5. Los permisos de Postgres ──────────────────────────────────────────
   titulo('5. Los permisos de Postgres (migración 0013)')
-  const DE_LA_BARBERIA = [...conLocal, 'profiles', 'locales', 'equipo', 'planes']
+  const DE_LA_BARBERIA = [...conLocal, 'profiles', 'locales', 'equipo', 'planes', 'solicitudes']
   const sobrantes = await q(`
     select table_name as t, grantee as quien, privilege_type as permiso
       from information_schema.role_table_grants
@@ -385,6 +396,12 @@ try {
   anotar(yaNoExpuestas.length === 0, 'y la lista revisada no tiene funciones que ya no están expuestas', yaNoExpuestas.join(', '))
   for (const f of ['confirmar_pago_sena', 'devolver_pago_sena', 'confirmar_pago_pedido', 'devolver_pago_pedido']) {
     anotar(!expuestas.some((e) => e.startsWith(`${f}(`)), `${f} (marca pagos) no está entre ellas`)
+  }
+  // Lo que se hace sin cuenta (0019 a 0021) pasa por el servidor, que pone un
+  // tope por conexión: ni la clave pública ni una sesión las pueden llamar.
+  for (const f of ['registrar_solicitud', 'reservar_turno', 'turno_por_link', 'cancelar_por_link', 'dejar_resena_por_link',
+                   'caja_del_turno', 'anotar_devolucion', 'cancelar_turno_interno', 'resena_de_turno', 'huella_de_link']) {
+    anotar(!expuestas.some((e) => e.startsWith(`${f}(`)), `${f} (solo el servidor) no está entre ellas`)
   }
 
   // ─── 7. El Storage ────────────────────────────────────────────────────────

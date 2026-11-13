@@ -3,11 +3,12 @@
 import React, { useState, useTransition } from 'react'
 import { cancelarTurno } from '@/app/actions/reservas'
 import { dejarResena } from '@/app/actions/resenas'
-import { ahoraEnZona } from '@/lib/horarios'
 import { Confirmacion } from '@/components/ui/Confirmacion'
 import { Spinner } from '@/components/ui/Spinner'
 import { formatPrecio } from '@/lib/format'
 import { useLocalOpcional } from '@/components/local/LocalProvider'
+import { whatsappLink } from '@/lib/local-datos'
+import { ESTADO_SENA, plazoDelTurno, plazoEnPalabras, resenaVigente } from '@/lib/turnos-datos'
 
 type Turno = {
   id: string
@@ -18,6 +19,11 @@ type Turno = {
   no_vino?: boolean
   /** Ya dejó su reseña de este turno (Fase 7). */
   resenado?: boolean
+  /** El local marcó que vino (0021): habilita la reseña por 14 días. */
+  completado_at?: string | null
+  /** El plazo para cancelar que regía al reservar (0020). */
+  cancelacion_horas?: number | null
+  sena_estado?: string | null
   barberos: { nombre: string; apellido: string }
   servicios: { nombre: string; duracion_minutos: number; precio: number }
 }
@@ -31,20 +37,21 @@ export function TurnoCard({ turno }: { turno: Turno }) {
   const fechaLegible = `${day}/${month}/${year}`
   const horaLegible = turno.hora.slice(0, 5)
   const isCancelable = turno.estado === 'pendiente' || turno.estado === 'confirmado'
-  // Reseña verificada (Fase 7): de un turno que ya pasó, al que fue, si el
-  // plan del local trae reseñas. La base revisa todo igual.
-  const ahora = local ? ahoraEnZona(local.zonaHoraria) : null
-  const [hh, mm] = turno.hora.split(':').map(Number)
-  const yaPaso = Boolean(ahora && (turno.fecha < ahora.fecha || (turno.fecha === ahora.fecha && hh * 60 + mm <= ahora.minutos)))
-  const puedeResenar = Boolean(local?.plan.resenas) && yaPaso && turno.estado !== 'cancelado' && !turno.no_vino && !turno.resenado
-  // Un turno que ya pasó no se cancela (la acción tampoco lo deja).
-  const cancelable = isCancelable && !yaPaso
+  const plazo = local ? plazoDelTurno(turno, local.zonaHoraria) : { yaPaso: false, enPlazo: false, horas: turno.cancelacion_horas ?? 2 }
+  // Reseña verificada (0021): de un turno que el local marcó que vino, hasta
+  // 14 días después, si el plan del local trae reseñas. La base revisa todo igual.
+  const dentroDe14Dias = resenaVigente(turno.completado_at)
+  const puedeResenar = Boolean(local?.plan.resenas) && Boolean(turno.completado_at) && dentroDe14Dias && turno.estado !== 'cancelado' && !turno.no_vino && !turno.resenado
+  // Se cancela solo si falta más que el plazo (la base tampoco lo deja después).
+  const cancelable = isCancelable && !plazo.yaPaso && plazo.enPlazo
+  const fueraDePlazo = isCancelable && !plazo.yaPaso && !plazo.enPlazo
+  const [error, setError] = useState('')
 
   const [confirmando, setConfirmando] = useState(false)
   const handleCancelar = () => {
     startTransition(async () => {
       const res = await cancelarTurno(turno.id, local?.slug)
-      if (res.error) alert(res.error)
+      setError(res.error ?? '')
       setConfirmando(false)
     })
   }
@@ -70,6 +77,18 @@ export function TurnoCard({ turno }: { turno: Turno }) {
         <p className="text-sm text-zinc-400">
           <span className="font-medium text-zinc-300">Fecha:</span> {fechaLegible} a las {horaLegible}
         </p>
+        {turno.sena_estado && turno.sena_estado !== 'pendiente' && (
+          <p className="text-xs text-zinc-500 mt-1">{ESTADO_SENA[turno.sena_estado] ?? ''}</p>
+        )}
+        {fueraDePlazo && (
+          <p className="text-xs text-zinc-500 mt-2">
+            Se podía cancelar desde acá hasta {plazoEnPalabras(plazo.horas)}.{' '}
+            {local?.whatsapp && (
+              <a href={whatsappLink(local)} target="_blank" rel="noopener noreferrer" className="text-zinc-300 underline underline-offset-2">Avisale al local</a>
+            )}
+          </p>
+        )}
+        {error && <p className="text-xs text-red-400 mt-2" role="alert">{error}</p>}
         {turno.resenado && <p className="text-xs text-emerald-400 mt-2">Ya dejaste tu reseña. ¡Gracias!</p>}
         {puedeResenar && local && <DejarResena turnoId={turno.id} slug={local.slug} />}
       </div>
@@ -87,7 +106,7 @@ export function TurnoCard({ turno }: { turno: Turno }) {
       {confirmando && (
         <Confirmacion
           pregunta="¿Cancelar este turno?"
-          detalle={`El ${fechaLegible} a las ${horaLegible} queda libre para otra persona.`}
+          detalle={`El ${fechaLegible} a las ${horaLegible} queda libre para otra persona.${turno.sena_estado === 'pagada' ? ' Se te devuelve la seña.' : ''}`}
           si="Sí, cancelar"
           no="No, lo mantengo"
           onSi={handleCancelar}

@@ -6,6 +6,7 @@ import { Spinner } from '@/components/ui/Spinner'
 import { useLocal } from '@/components/local/LocalProvider'
 import { formatPrecio } from '@/lib/format'
 import { Confirmacion } from '@/components/ui/Confirmacion'
+import { clienteDelTurno } from '@/lib/turnos-datos'
 
 // ─── Constantes del grid ─────────────────────────────────────────────────────
 const HORA_INICIO = 9
@@ -37,6 +38,9 @@ type TurnoCalendario = {
   hora: string
   estado: string
   barbero_id: string
+  cliente_nombre?: string | null
+  cliente_telefono?: string | null
+  cliente_email?: string | null
   profiles: { nombre: string; apellido: string; email: string } | null
   barberos:  { id: string; nombre: string; apellido: string } | null
   servicios: { nombre: string; duracion_minutos: number; precio: number } | null
@@ -409,7 +413,7 @@ export function CalendarioSemanal() {
                             </p>
                             {!chico && (
                               <p className="text-[10px] text-zinc-400 leading-tight truncate">
-                                {t.profiles?.nombre} {t.profiles?.apellido}
+                                {clienteDelTurno(t).nombre}
                               </p>
                             )}
                             {!mediano && (
@@ -484,7 +488,7 @@ export function CalendarioSemanal() {
                   <div className="flex justify-between items-center px-4 py-2.5">
                     <span className="text-zinc-500 text-sm">Cliente</span>
                     <span className="text-white text-sm font-medium">
-                      {selected.profiles?.nombre} {selected.profiles?.apellido}
+                      {clienteDelTurno(selected).nombre}
                     </span>
                   </div>
                   <div className="flex justify-between items-center px-4 py-2.5">

@@ -202,19 +202,23 @@ try {
   anotar((await robots(pv))?.includes('noindex'), 'y le pide a Google que no la indexe', String(await robots(pv)))
   anotar(await sinScrollDeCostado(pv), 'la página de la muestra, en el celu, sin scroll de costado')
 
+  // Sin cuenta (Fase 7b): nombre, WhatsApp y mail.
   await pv.goto(`${APP}/${SLUG}/reservar`, { waitUntil: 'networkidle' })
-  await pv.fill('#email', cliente.email); await pv.fill('#password', cliente.clave)
-  await Promise.all([pv.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30_000 }), pv.click('button[type="submit"]')])
-  if (!pv.url().includes('/reservar')) await pv.goto(`${APP}/${SLUG}/reservar`, { waitUntil: 'networkidle' })
   await pv.locator('button:has-text("min")').first().click()
   await pv.locator('button:has-text("✂️")').first().click()
   const d = new Date(); d.setDate(d.getDate() + 5); while (d.getDay() !== 2) d.setDate(d.getDate() + 1)
   await pv.fill('input[type="date"]', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)
   await pv.getByRole('button', { name: /^\d\d:\d\d$/ }).first().click({ timeout: 30_000 })
   await pv.getByText('Transferencia', { exact: true }).click()
+  await pv.fill('input[name="nombre"]', 'Invitada Plataforma')
+  await pv.fill('input[name="telefono"]', '1123456789')
+  await pv.fill('input[name="email"]', `invitada.plataforma.${Date.now()}@example.com`)
   await pv.getByRole('button', { name: 'Confirmar reserva' }).click()
   await pv.getByText('¡Turno reservado!').waitFor({ timeout: 30_000 })
-  anotar((await uno(`select count(*)::int as n from public.turnos where local_id = $1`, [creado.id])).n === 1, 'un cliente reservó un turno de prueba')
+  const reservado = await uno(`select count(*)::int as n, bool_and(cliente_id is null) as sin_cuenta from public.turnos where local_id = $1`, [creado.id])
+  anotar(reservado.n === 1 && reservado.sin_cuenta, 'alguien sin cuenta reservó un turno de prueba')
+  anotar(await pv.locator('input[aria-label="El link de tu turno"]').count() === 1, 'y la pantalla le muestra el link de su turno')
+  anotar(await sinScrollDeCostado(pv), 'la confirmación, en el celu, sin scroll de costado')
 
   // ─── 3. Datos del local ───────────────────────────────────────────────────
   titulo('3. Datos del local, desde su panel')

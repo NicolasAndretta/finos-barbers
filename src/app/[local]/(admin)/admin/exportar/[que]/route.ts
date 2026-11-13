@@ -3,6 +3,7 @@ import { getUser } from '@/lib/auth'
 import { getLocal, getPermisos } from '@/lib/local'
 import { ahoraEnZona } from '@/lib/horarios'
 import { createClient } from '@/lib/supabase'
+import { clienteDelTurno } from '@/lib/turnos-datos'
 
 /**
  * Exportar los datos de un local (Fase 7, en todos los planes): sus turnos o
@@ -49,22 +50,24 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ loc
   if (que === 'turnos') {
     const { data, error } = await supabase
       .from('turnos')
-      .select('fecha, hora, estado, no_vino, metodo_pago, sena_estado, created_at, profiles ( nombre, apellido, email ), barberos ( nombre, apellido ), servicios ( nombre, precio )')
+      .select('fecha, hora, estado, no_vino, completado_at, cobrado_at, metodo_pago, sena_estado, created_at, cliente_id, cliente_nombre, cliente_telefono, cliente_email, profiles ( nombre, apellido, email ), barberos ( nombre, apellido ), servicios ( nombre, precio )')
       .eq('local_id', local.id)
       .order('fecha', { ascending: true })
       .order('hora', { ascending: true })
     if (error) return new NextResponse(`No se pudieron leer los turnos: ${error.message}`, { status: 500 })
     cuerpo = csv(
-      [['fecha', 'Fecha'], ['hora', 'Hora'], ['cliente', 'Cliente'], ['email', 'Mail'], ['profesional', 'Profesional'],
-        ['servicio', 'Servicio'], ['precio', 'Precio'], ['estado', 'Estado'], ['no_vino', 'No vino'],
+      [['fecha', 'Fecha'], ['hora', 'Hora'], ['cliente', 'Cliente'], ['email', 'Mail'], ['whatsapp', 'WhatsApp'], ['cuenta', 'Con cuenta'],
+        ['profesional', 'Profesional'], ['servicio', 'Servicio'], ['precio', 'Precio'], ['estado', 'Estado'],
+        ['vino', 'Vino'], ['no_vino', 'No vino'], ['cobrado', 'Cobrado'],
         ['pago', 'Seña'], ['sena', 'Estado de la seña'], ['reservado', 'Reservado el']],
       (data ?? []).map((t) => {
-        const cliente = uno(t.profiles)
+        const cliente = clienteDelTurno(t)
         const servicio = uno(t.servicios)
         return {
-          fecha: t.fecha, hora: String(t.hora).slice(0, 5), cliente: nombreDe(cliente), email: cliente?.email,
+          fecha: t.fecha, hora: String(t.hora).slice(0, 5), cliente: cliente.nombre, email: cliente.email,
+          whatsapp: cliente.telefono, cuenta: cliente.conCuenta ? 'sí' : 'no',
           profesional: nombreDe(uno(t.barberos)),
-          servicio: servicio?.nombre, precio: servicio?.precio, estado: t.estado, no_vino: t.no_vino ? 'sí' : '',
+          servicio: servicio?.nombre, precio: servicio?.precio, estado: t.estado, vino: t.completado_at ? 'sí' : '', no_vino: t.no_vino ? 'sí' : '', cobrado: t.cobrado_at ? 'sí' : '',
           pago: t.metodo_pago, sena: t.sena_estado, reservado: String(t.created_at).slice(0, 10),
         }
       }),

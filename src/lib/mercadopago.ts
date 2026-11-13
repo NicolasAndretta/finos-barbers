@@ -1,13 +1,14 @@
 /**
  * src/lib/mercadopago.ts — SOLO SERVIDOR.
  *
- * Las cuatro llamadas que la app le hace a Mercado Pago, escritas directo (sin
+ * Las cinco llamadas que la app le hace a Mercado Pago, escritas directo (sin
  * la librería `mercadopago`):
  *   - pedirToken: cambiar el código de autorización (o el de renovación) por
  *     el token de un local;
  *   - leerCuenta: con qué cuenta es un token (apodo y mail);
  *   - crearPreferencia: armar un cobro (la seña de un turno o un pedido);
- *   - consultarPago: preguntar cómo está un pago.
+ *   - consultarPago: preguntar cómo está un pago;
+ *   - reembolsarPago: devolver un pago (la seña de un turno cancelado a tiempo).
  *
  * Por qué sin la librería: no deja cambiar a qué dirección le habla, y para
  * probar en la PC hace falta apuntarla a un Mercado Pago de mentira
@@ -48,13 +49,18 @@ export class ErrorDeMercadoPago extends Error {
   }
 }
 
-async function pedir<T>(metodo: 'GET' | 'POST', ruta: string, { token, cuerpo }: { token?: string; cuerpo?: unknown } = {}): Promise<T> {
+async function pedir<T>(
+  metodo: 'GET' | 'POST',
+  ruta: string,
+  { token, cuerpo, encabezados }: { token?: string; cuerpo?: unknown; encabezados?: Record<string, string> } = {},
+): Promise<T> {
   const res = await fetch(`${direcciones().api}${ruta}`, {
     method: metodo,
     headers: {
       Accept: 'application/json',
       ...(cuerpo !== undefined && { 'Content-Type': 'application/json' }),
       ...(token && { Authorization: `Bearer ${token}` }),
+      ...encabezados,
     },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
     cache: 'no-store',
@@ -176,4 +182,36 @@ export async function consultarPago(token: string, pagoId: string): Promise<Pago
     if (err instanceof ErrorDeMercadoPago && err.estado === 404) return null
     throw err
   }
+}
+
+// ─── Devoluciones ────────────────────────────────────────────────────────────
+
+/** Cómo quedó un pedido de devolución, con nombres en castellano. */
+export type Devolucion = {
+  id: string
+  /** approved (hecha), in_process / pending (en curso), rejected / cancelled (no salió). */
+  estado: string
+  monto: number | null
+}
+
+/**
+ * Pide la devolución COMPLETA de un pago, con el token del local que lo cobró.
+ *
+ * `clave` es la clave de idempotencia (X-Idempotency-Key): con la misma clave,
+ * Mercado Pago no devuelve dos veces aunque se lo pidan dos veces (un doble
+ * clic, un reintento después de un corte). Se arma una por turno.
+ *
+ * La devolución sale de la plata de la cuenta del local: si no le alcanza,
+ * Mercado Pago la rechaza (un error 400) y hay que reintentar después.
+ *
+ * Que Mercado Pago la acepte no es lo mismo que esté hecha: lo que decide si la
+ * seña quedó devuelta es volver a consultar el pago (lib/cobros.ts).
+ */
+export async function reembolsarPago(token: string, pagoId: string, clave: string): Promise<Devolucion> {
+  const r = await pedir<{ id: number | string; status?: string; amount?: number | null }>(
+    'POST',
+    `/v1/payments/${encodeURIComponent(pagoId)}/refunds`,
+    { token, cuerpo: {}, encabezados: { 'X-Idempotency-Key': clave } },
+  )
+  return { id: String(r.id), estado: r.status ?? 'in_process', monto: typeof r.amount === 'number' ? r.amount : null }
 }

@@ -1,0 +1,114 @@
+'use client'
+
+/**
+ * Los botones de la página del link de un turno: cancelar (dentro del plazo) y
+ * dejar la reseña (cuando el local marcó que vino). La base revisa todo igual:
+ * esto solo arma el pedido y muestra la respuesta.
+ */
+
+import React, { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { cancelarPorLink, dejarResenaPorLink } from '@/app/actions/mi-turno'
+import { Confirmacion } from '@/components/ui/Confirmacion'
+import { Spinner } from '@/components/ui/Spinner'
+
+const conToken = (slug: string, token: string, extra: Record<string, string> = {}) => {
+  const fd = new FormData()
+  fd.append('local', slug)
+  fd.append('token', token)
+  for (const [k, v] of Object.entries(extra)) fd.append(k, v)
+  return fd
+}
+
+export function CancelarTurno({ slug, token, plazo, conSena, whatsappDelLocal }: {
+  slug: string; token: string; plazo: string; conSena: boolean; whatsappDelLocal: string
+}) {
+  const router = useRouter()
+  const [confirmando, setConfirmando] = useState(false)
+  const [error, setError] = useState<{ texto: string; fueraDePlazo: boolean } | null>(null)
+  const [pendiente, startTransition] = useTransition()
+
+  const cancelar = () => startTransition(async () => {
+    const r = await cancelarPorLink(conToken(slug, token))
+    setConfirmando(false)
+    if (r.error) {
+      setError({ texto: r.error, fueraDePlazo: Boolean(r.fueraDePlazo) })
+      return
+    }
+    router.refresh()
+  })
+
+  return (
+    <div className="flex flex-col gap-3">
+      {!confirmando ? (
+        <div className="flex flex-col gap-2">
+          <button type="button" onClick={() => setConfirmando(true)}
+            className="self-start text-sm font-bold text-red-400 hover:text-red-300 bg-red-400/10 hover:bg-red-400/20 px-5 py-2.5 rounded-lg cursor-pointer">
+            Cancelar el turno
+          </button>
+          <p className="text-xs text-zinc-500">Se puede cancelar desde acá hasta {plazo}.</p>
+        </div>
+      ) : (
+        <Confirmacion
+          pregunta="¿Cancelar este turno?"
+          detalle={conSena
+            ? 'El horario queda libre para otra persona y se te devuelve la seña.'
+            : 'El horario queda libre para otra persona.'}
+          si="Sí, cancelar"
+          no="No, lo mantengo"
+          onSi={cancelar}
+          onNo={() => setConfirmando(false)}
+          pendiente={pendiente}
+        />
+      )}
+      {error && (
+        <div role="alert" className="text-sm rounded-lg px-4 py-3 border text-red-300 bg-red-500/10 border-red-500/20 flex flex-col gap-2">
+          <p>{error.texto}</p>
+          {error.fueraDePlazo && whatsappDelLocal && (
+            <a href={whatsappDelLocal} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+              Escribile al local por WhatsApp
+            </a>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function ResenaDelTurno({ slug, token }: { slug: string; token: string }) {
+  const router = useRouter()
+  const [rating, setRating] = useState(5)
+  const [texto, setTexto] = useState('')
+  const [error, setError] = useState('')
+  const [pendiente, startTransition] = useTransition()
+
+  const enviar = () => startTransition(async () => {
+    const r = await dejarResenaPorLink(conToken(slug, token, { rating: String(rating), texto }))
+    if (r.error) {
+      setError(r.error)
+      return
+    }
+    router.refresh()
+  })
+
+  return (
+    <section className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 sm:p-6 flex flex-col gap-3">
+      <h2 className="text-base font-bold text-white">¿Cómo te fue?</h2>
+      <p className="text-xs text-zinc-500">Tu reseña sale en la página del local, con tu nombre y la inicial del apellido.</p>
+      <div role="radiogroup" aria-label="Estrellas" className="flex gap-1">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button key={n} type="button" role="radio" aria-checked={rating === n} aria-label={`${n} estrella${n > 1 ? 's' : ''}`}
+            onClick={() => setRating(n)} className={`text-3xl leading-none cursor-pointer ${n <= rating ? 'text-amber-400' : 'text-zinc-700'}`}>★</button>
+        ))}
+      </div>
+      <textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} maxLength={500} aria-label="Tu reseña"
+        placeholder="Contá en pocas palabras cómo te fue"
+        className="w-full bg-zinc-950 border border-zinc-800 text-white text-sm rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20 resize-none" />
+      {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
+      <button type="button" onClick={enviar} disabled={pendiente || texto.trim().length < 3}
+        className="self-start text-sm font-bold text-black bg-amber-500 hover:bg-amber-400 disabled:opacity-50 px-5 py-2.5 rounded-lg cursor-pointer flex items-center gap-2">
+        {pendiente && <Spinner className="w-4 h-4 text-black" />}Publicar reseña
+      </button>
+    </section>
+  )
+}

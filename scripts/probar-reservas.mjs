@@ -153,6 +153,7 @@ try {
     const p = await abrirReserva(cliente, fecha, 'celu')
     await p.getByRole('button', { name: '10:00', exact: true }).click()
     await p.getByText('Transferencia', { exact: true }).click()
+    await p.fill('input[name="telefono"]', '1123456789')
     await turnoDeOtro(otra.id, fecha, '10:15') // 10:15 a 11:00, mientras el cliente mira
     await p.getByRole('button', { name: 'Confirmar reserva' }).click()
     const resultado = await Promise.race([
@@ -186,11 +187,13 @@ try {
     const p = await abrirReserva(cliente, fecha, 'celu')
     await p.getByRole('button', { name: '11:00', exact: true }).click()
     await p.getByText('Transferencia', { exact: true }).click()
+    await p.fill('input[name="telefono"]', '1123456789')
     await p.getByRole('button', { name: 'Confirmar reserva' }).click()
     await p.getByText('¡Turno reservado!').waitFor({ timeout: 30_000 })
     await p.screenshot({ path: resolve(CAPTURAS, 'reserva-normal-celu.png'), fullPage: true })
     const filas = (await db.query(`select to_char(hora, 'HH24:MI') as hora, estado from public.turnos where cliente_id = $1`, [cliente.id])).rows
-    anotar(filas.length === 1 && filas[0].hora === '11:00' && filas[0].estado === 'pendiente', 'el turno quedó guardado: 11:00, pendiente')
+    anotar(filas.length === 1 && filas[0].hora === '11:00' && filas[0].estado === 'pendiente', 'el turno quedó guardado: 11:00, pendiente (falta la seña)')
+    anotar(await p.locator('input[aria-label="El link de tu turno"]').count() === 1, 'y la pantalla muestra el link del turno')
     await p.context().close()
   }
 } catch (e) {

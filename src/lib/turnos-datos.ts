@@ -1,0 +1,96 @@
+/**
+ * src/lib/turnos-datos.ts
+ *
+ * Cuentas chicas sobre un turno, sin base de datos: las usan el servidor y el
+ * navegador.
+ *
+ *  - clienteDelTurno: quién reservó. Desde la 0020 un turno puede no tener
+ *    cuenta: el nombre, el WhatsApp y el mail están en el propio turno. Los
+ *    turnos con cuenta también los guardan; para los de antes, salen del perfil.
+ *  - plazoDelTurno: si todavía se puede cancelar solo (falta más que el plazo
+ *    que regía al reservar), en la hora del local.
+ */
+
+import { ahoraEnZona } from '@/lib/horarios'
+
+type Persona = { nombre?: string | null; apellido?: string | null; email?: string | null } | null | undefined
+
+export type ClienteDelTurno = {
+  nombre: string
+  /** Solo números (para el link de WhatsApp). Vacío en los turnos de antes de la 0020. */
+  telefono: string
+  email: string
+  conCuenta: boolean
+}
+
+export function clienteDelTurno(t: {
+  cliente_nombre?: string | null
+  cliente_telefono?: string | null
+  cliente_email?: string | null
+  cliente_id?: string | null
+  profiles?: Persona | Persona[]
+}): ClienteDelTurno {
+  const perfil = Array.isArray(t.profiles) ? t.profiles[0] : t.profiles
+  const delPerfil = [perfil?.nombre, perfil?.apellido].filter(Boolean).join(' ').trim()
+  return {
+    nombre: (t.cliente_nombre ?? '').trim() || delPerfil || 'Cliente',
+    telefono: (t.cliente_telefono ?? '').replace(/\D/g, ''),
+    email: (t.cliente_email ?? '').trim() || perfil?.email || '',
+    conCuenta: Boolean(t.cliente_id ?? perfil),
+  }
+}
+
+/** "5491123456789" → link de WhatsApp a ese número. Vacío si no hay número. */
+export function whatsappDe(telefono: string, mensaje = ''): string {
+  if (!telefono) return ''
+  return `https://wa.me/${telefono}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ''}`
+}
+
+/** Minutos desde una fecha fija, para comparar un día y una hora "del calendario" (sin zona). */
+function minutosDe(fecha: string, minutosDelDia: number): number {
+  const [a, m, d] = fecha.split('-').map(Number)
+  return Date.UTC(a, m - 1, d) / 60_000 + minutosDelDia
+}
+
+export type PlazoDelTurno = {
+  /** El turno ya empezó (en la hora del local). */
+  yaPaso: boolean
+  /** Todavía falta más que el plazo: el cliente lo puede cancelar solo. */
+  enPlazo: boolean
+  /** El plazo de este turno, en horas (el que regía al reservar; 2 en los de antes). */
+  horas: number
+}
+
+export function plazoDelTurno(
+  turno: { fecha: string; hora: string; cancelacion_horas?: number | null },
+  zona: string,
+  ahora: Date = new Date(),
+): PlazoDelTurno {
+  const horas = turno.cancelacion_horas ?? 2
+  const [h, m] = turno.hora.split(':').map(Number)
+  const delTurno = minutosDe(turno.fecha, h * 60 + m)
+  const hoy = ahoraEnZona(zona, ahora)
+  const ahoraMin = minutosDe(hoy.fecha, hoy.minutos)
+  return { yaPaso: delTurno <= ahoraMin, enPlazo: delTurno - horas * 60 > ahoraMin, horas }
+}
+
+/** "2 horas antes" / "1 día antes" / "2 días antes". */
+export function plazoEnPalabras(horas: number): string {
+  if (horas === 24) return '1 día antes'
+  if (horas === 48) return '2 días antes'
+  return `${horas} horas antes`
+}
+
+/** Lo que dice una seña, para mostrar. */
+export const ESTADO_SENA: Record<string, string> = {
+  pendiente: 'Seña pendiente',
+  pagada: 'Seña pagada',
+  a_devolver: 'Seña a devolver',
+  devuelta: 'Seña devuelta',
+}
+
+/** ¿Todavía se puede dejar la reseña? Hasta 14 días desde que el local marcó que vino (0021). */
+export function resenaVigente(completadoAt: string | null | undefined, ahora: Date = new Date()): boolean {
+  if (!completadoAt) return false
+  return ahora.getTime() - new Date(completadoAt).getTime() <= 14 * 86_400_000
+}

@@ -49,7 +49,19 @@ export default function Privacidad() {
       <Seccion titulo="2. Qué datos guardamos">
         <ul>
           <li><strong>De tu cuenta:</strong> nombre, apellido y mail. La clave se guarda cifrada: nadie la puede leer.</li>
-          <li><strong>De tus turnos:</strong> el local, el servicio, el profesional, el día y la hora, el estado del turno y el de la seña.</li>
+          <li>
+            <strong>De tus turnos:</strong> el local, el servicio, el profesional, el día y la hora, el estado del turno y el
+            de la seña, y el nombre, el WhatsApp y el mail que dejaste al reservar (con cuenta o sin ella). El local los ve
+            para atenderte y para avisarte si cambia algo.
+          </li>
+          <li>
+            <strong>El link de tu turno:</strong> no lo guardamos. Guardamos una huella que sirve para reconocerlo cuando lo
+            abrís, pero no para armarlo de nuevo.
+          </li>
+          <li>
+            <strong>Si pedís la baja o el arrepentimiento:</strong> tu nombre, tu mail, el nombre de tu local, lo que nos
+            cuentes y el código del pedido, para responderte y poder demostrar que lo hicimos.
+          </li>
           <li><strong>Tus reseñas:</strong> lo que escribiste, la puntuación, y tu nombre con la inicial del apellido.</li>
           <li>
             <strong>Si comprás en la tienda de un local:</strong> lo que compraste, la dirección de envío si pedís que te
@@ -69,6 +81,7 @@ export default function Privacidad() {
       <Seccion titulo="3. Para qué los usamos">
         <ul>
           <li>Para que puedas reservar, ver y cancelar tus turnos, y para que el local los gestione.</li>
+          <li>Para frenar el uso abusivo (por ejemplo, alguien que reserva muchos turnos para no venir): miramos cuántos turnos se piden desde una misma conexión, sin guardar la dirección.</li>
           <li>Para avisarte por mail de tu turno (solo en los locales activos, no en las muestras).</li>
           <li>Para cobrar la seña o una compra con Mercado Pago, en la cuenta del local.</li>
           <li>Para mostrar las reseñas y armarle al local sus reportes.</li>
@@ -85,7 +98,7 @@ export default function Privacidad() {
           <li><strong>Supabase:</strong> la base de datos, las cuentas y las imágenes.</li>
           <li><strong>Hostinger:</strong> el alojamiento del sitio.</li>
           <li><strong>Mercado Pago:</strong> el cobro de las señas y de la tienda, en la cuenta de cada local.</li>
-          <li><strong>Resend:</strong> el envío de los mails de los turnos.</li>
+          <li><strong>Resend:</strong> el envío de los mails de los turnos y de los avisos de los pedidos de baja.</li>
         </ul>
         <p>
           Algunos de estos proveedores guardan o procesan datos fuera de la Argentina, en países que pueden no tener el
@@ -107,6 +120,7 @@ export default function Privacidad() {
           <li>Mientras tengas tu cuenta, o mientras el local use {n}.</li>
           <li>Si un local se da de baja, pasados 90 días podemos borrar sus datos y los de sus turnos, salvo lo que la ley nos obligue a guardar.</li>
           <li>Si pedís borrar tu cuenta, la borramos, salvo lo que haga falta guardar por ley (por ejemplo, un pago).</li>
+          <li>Los pedidos de baja y de arrepentimiento, el tiempo que haga falta para poder demostrar que los respondimos.</li>
         </ul>
       </Seccion>
 

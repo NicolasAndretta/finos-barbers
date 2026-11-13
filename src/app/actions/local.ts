@@ -19,7 +19,7 @@ import { refrescarLocales } from '@/lib/refrescar'
 import { errorDeUsuario, errorDeWhatsapp, normalizarUsuario, normalizarWhatsapp } from '@/lib/contacto'
 import { esAcento } from '@/lib/acentos'
 import { borrarFotoVieja, fotoValida } from '@/lib/imagenes'
-import { MEDIOS_DE_PAGO } from '@/lib/local-datos'
+import { MEDIOS_DE_PAGO, PLAZOS_DE_CANCELACION } from '@/lib/local-datos'
 
 export type EstadoDatosLocal = { error?: string; guardado?: boolean }
 
@@ -45,6 +45,10 @@ export async function guardarDatosDelLocal(_prev: EstadoDatosLocal, formData: Fo
   if (errorDeContacto) return { error: errorDeContacto }
   if (!Number.isInteger(sena) || sena < 0 || sena > 100) return { error: 'La seña tiene que ser un porcentaje entre 0 y 100.' }
   if (!medios.length) return { error: 'Elegí al menos un medio de pago.' }
+  // El plazo para cancelar (0020). Si no viene en el formulario, no se toca.
+  const plazoTexto = formData.get('cancelacion_horas')
+  const plazo = plazoTexto === null ? null : Number(plazoTexto)
+  if (plazo !== null && !(PLAZOS_DE_CANCELACION as readonly number[]).includes(plazo)) return { error: 'Elegí uno de los plazos para cancelar.' }
 
   // La marca (0017): el acento, de la paleta; el logo, subido a la carpeta del
   // local (no se puede pegar un link).
@@ -80,6 +84,7 @@ export async function guardarDatosDelLocal(_prev: EstadoDatosLocal, formData: Fo
       tiktok: tiktok || null,
       alias_pago: opcional('alias_pago', 60),
       sena_porcentaje: sena,
+      ...(plazo !== null ? { cancelacion_horas: plazo } : {}),
       medios_pago: medios,
       ...(acento !== null ? { acento } : {}),
       logo_url: logo,

@@ -35,8 +35,12 @@ import { PRODUCTO } from '@/lib/producto'
  */
 const RUTAS_VIEJAS = ['tienda', 'checkout', 'reservar', 'turnos', 'dashboard', 'admin', 'barbero']
 
-/** Áreas de un local que requieren sesión: /<local>/<área>/... */
-const AREAS_PRIVADAS = ['dashboard', 'reservar', 'turnos', 'admin', 'barbero']
+/**
+ * Áreas de un local que requieren sesión: /<local>/<área>/...
+ * Reservar ya no (Fase 7b): se reserva sin cuenta, y la página del link de un
+ * turno (/<local>/mi-turno/...) tampoco pide sesión: el link es la llave.
+ */
+const AREAS_PRIVADAS = ['dashboard', 'turnos', 'admin', 'barbero']
 
 /** "/roble/admin/turnos" → ['roble', 'admin', 'turnos'] */
 function partes(pathname: string): string[] {

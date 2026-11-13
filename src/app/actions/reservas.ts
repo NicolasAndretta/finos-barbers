@@ -4,11 +4,14 @@ import { createClient, createServiceClient } from '@/lib/supabase'
 import { crearPreferencia } from '@/lib/mercadopago'
 import { cuentaDelLocal } from '@/lib/mp-conexion'
 import { direccionesDelCobro, modoDeCobro, referenciaDe } from '@/lib/cobros'
-import { getUser, requireProfile, requireUser } from '@/lib/auth'
-import { sendConfirmacionTurno, sendCancelacionTurno, datosDelLocal } from '@/lib/resend'
+import { getProfile, requireProfile, requireUser } from '@/lib/auth'
+import { sendConfirmacionTurno, datosDelLocal } from '@/lib/resend'
 import { getLocal, localDeAccion } from '@/lib/local'
 import { localVisible, rutaLocal } from '@/lib/local-datos'
 import { refrescarLocales } from '@/lib/refrescar'
+import { DEMASIADOS_INTENTOS, permitirPorConexion } from '@/lib/limite'
+import { formatPrecio } from '@/lib/format'
+import { linkDelTurno, nuevoToken, trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
 import {
   ahoraEnZona, aHora, aMinutos, diaDeLaSemana, horariosLibres, interseccion, sumarDias,
   MENSAJE_SIN_HORARIOS, type MotivoSinHorarios,
@@ -16,11 +19,6 @@ import {
 
 // La seña se paga siempre por adelantado (online), nunca en el local.
 export type MetodoPago = 'mercadopago' | 'transferencia'
-
-// Formatear hora de 'HH:mm:ss' a 'HH:mm'
-function formatHora(horaSql: string) {
-  return horaSql.slice(0, 5)
-}
 
 // Las acciones reciben el nombre corto del local (el de la dirección, "roble")
 // y lo buscan ellas mismas: nunca confían en un id que mande el navegador.
@@ -82,9 +80,9 @@ const ZONA_POR_DEFECTO = 'America/Argentina/Buenos_Aires'
  * dato de otros clientes ni el motivo de una ausencia.
  */
 export async function getDisponibilidad(barberoId: string, fecha: string, servicioId: string): Promise<Disponibilidad> {
-  // Solo con sesión iniciada y con datos que tengan forma válida: la pantalla
-  // de reserva ya lo exige, pero esta función también se puede llamar directo.
-  if (!(await getUser())) return { horarios: [] }
+  // Sin sesión también (desde la Fase 7b se reserva sin cuenta): de acá solo
+  // sale la lista de horarios libres, nada de otros clientes. Con datos que
+  // tengan forma válida: esta función también se puede llamar directo.
   if (!esId(barberoId) || !esId(servicioId) || !esFecha(fecha)) return { horarios: [] }
 
   const supabase = await createClient()
@@ -172,23 +170,78 @@ export async function getHorariosDisponibles(barberoId: string, fecha: string, s
   return (await getDisponibilidad(barberoId, fecha, servicioId)).horarios
 }
 
-export async function crearReserva(formData: FormData) {
+export type ResultadoReserva =
+  | { error: string; horarioOcupado?: boolean; tope?: boolean }
+  | {
+      ok: true
+      turnoId: string
+      /** El link propio del turno: la pantalla lo muestra siempre. */
+      link: string
+      /** confirmado: listo. pendiente: falta la seña. */
+      estado: 'confirmado' | 'pendiente'
+      sena: number
+      metodo: MetodoPago
+      alias: string
+      cancelacionHoras: number
+      /** Si Resend aceptó el mail (no quiere decir que ya llegó). */
+      mail: boolean
+      /** Una muestra: no se cobra nada. */
+      muestra?: boolean
+      /** El pago de la seña por Mercado Pago, si se pudo armar. */
+      urlCheckout?: string
+      /** Se quiso pagar con Mercado Pago y no se pudo abrir: queda la transferencia. */
+      sinMercadoPago?: boolean
+    }
+
+const texto = (formData: FormData, campo: string, max: number) =>
+  ((formData.get(campo) as string | null) ?? '').trim().slice(0, max)
+
+/**
+ * Reservar un turno, con cuenta o sin ella (Fase 7b, 0020).
+ *
+ *  1. Frenos para robots: el campo trampa y un tope por conexión, flojo a
+ *     propósito (en una barbería varios clientes comparten el wifi). El freno
+ *     fuerte es el de la base: hasta 5 turnos por venir por WhatsApp o por mail.
+ *  2. El horario se vuelve a revisar con las reglas del local (horario cortado,
+ *     licencias, feriados, anticipación).
+ *  3. Lo guarda reservar_turno, en la base: que no se pise con otro (tampoco a
+ *     medias, ni con dos reservas a la vez), el tope, y el estado (confirmado,
+ *     o pendiente si lleva seña). Con la llave del servidor: la función no la
+ *     puede llamar un visitante, así el tope por conexión no se saltea.
+ *  4. El link propio del turno: el token se arma acá y en la base va su huella.
+ *     La pantalla lo muestra siempre y el mail lo lleva.
+ *  5. Si la seña es por Mercado Pago, el cobro.
+ */
+export async function crearReserva(formData: FormData): Promise<ResultadoReserva> {
   const local = await localDeAccion(formData.get('local'))
-  const profile = await requireProfile(rutaLocal(local.slug, '/reservar'))
   if (!localVisible(local)) return { error: 'Este local no está tomando reservas por ahora.' }
 
-  const barbero_id = formData.get('barbero_id') as string
-  const servicio_id = formData.get('servicio_id') as string
-  const fecha = formData.get('fecha') as string
-  const hora = formData.get('hora') as string
-  const metodo_pago = (formData.get('metodo_pago') as MetodoPago) || 'mercadopago'
+  // El campo trampa: una persona no lo ve ni lo completa.
+  if (texto(formData, 'sitio', 200)) return { error: 'No pudimos guardar la reserva. Probá de nuevo.' }
 
-  if (!barbero_id || !servicio_id || !fecha || !hora) {
+  const barbero_id = texto(formData, 'barbero_id', 40)
+  const servicio_id = texto(formData, 'servicio_id', 40)
+  const fecha = texto(formData, 'fecha', 10)
+  const hora = texto(formData, 'hora', 5)
+  const metodo_pago = (texto(formData, 'metodo_pago', 20) || 'mercadopago') as MetodoPago
+  if (!esId(barbero_id) || !esId(servicio_id) || !esFecha(fecha) || !/^\d{2}:\d{2}$/.test(hora)) {
     return { error: 'Faltan datos para crear la reserva' }
   }
   if (!['mercadopago', 'transferencia'].includes(metodo_pago)) {
     return { error: 'Método de pago inválido' }
   }
+
+  // Quién reserva. Con cuenta, se usa la cuenta; los datos de contacto igual se
+  // piden (el WhatsApp no está en la cuenta).
+  const profile = await getProfile()
+  const nombre = texto(formData, 'nombre', 80)
+  const telefono = texto(formData, 'telefono', 30).replace(/\D/g, '')
+  const email = (texto(formData, 'email', 200) || profile?.email || '').toLowerCase()
+  if (nombre.length < 2) return { error: 'Poné tu nombre y apellido.' }
+  if (telefono.length < 8 || telefono.length > 15) return { error: 'Revisá tu WhatsApp: va con código de área, solo números.' }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Revisá el mail: no parece una dirección válida.' }
+
+  if (!(await permitirPorConexion(`reserva:${local.id}`, 10, 10 * 60 * 1000))) return { error: DEMASIADOS_INTENTOS }
 
   // Cómo cobra este local (lib/cobros.ts). Un local activo sin Mercado Pago no
   // ofrece esa opción; si llega igual (alguien llamó a la acción a mano), se
@@ -198,11 +251,7 @@ export async function crearReserva(formData: FormData) {
     return { error: 'Este local todavía no cobra con Mercado Pago. Elegí transferencia.' }
   }
 
-  // El horario se vuelve a revisar al guardar, no solo al mostrar la lista:
-  // entre que el cliente la vio y apretó el botón, otro pudo reservar un
-  // horario que se pisa con este (la base solo frena dos turnos que EMPIEZAN a
-  // la misma hora). Esta misma cuenta revisa también el horario del local, la
-  // fecha (en la hora del local, no la del servidor) y la anticipación.
+  // El horario, con las reglas del local (la base controla además que no se pise).
   let disponibilidad: Disponibilidad
   try {
     disponibilidad = await getDisponibilidad(barbero_id, fecha, servicio_id)
@@ -215,103 +264,90 @@ export async function crearReserva(formData: FormData) {
     return { error: 'El horario que elegiste ya no está libre. Elegí otro de la lista.', horarioOcupado: true }
   }
 
-  const supabase = await createClient()
-
-  // 1. Obtener detalles para el email y el precio (para la seña). Los dos
-  //    tienen que ser de ESTE local (igual la base lo frena: candado doble).
-  const { data: barbero } = await supabase.from('barberos').select('nombre, apellido').eq('id', barbero_id).eq('local_id', local.id).single()
-  const { data: servicio } = await supabase.from('servicios').select('nombre, precio').eq('id', servicio_id).eq('local_id', local.id).single()
-  if (!barbero || !servicio) return { error: 'Ese servicio o ese profesional no son de este local.' }
-
-  // Seña = porcentaje del precio del servicio (lo define cada local).
-  const precio = servicio.precio ?? 0
-  const senaMonto = Math.round((precio * local.senaPorcentaje) / 100)
-
-  // 2. Insertar en la BD
-  const { data, error } = await supabase
-    .from('turnos')
-    .insert({
-      local_id: local.id,
-      cliente_id: profile.id,
-      barbero_id,
-      servicio_id,
-      fecha,
-      hora: `${hora}:00`,
-      estado: 'pendiente',
-      metodo_pago,
-      sena_monto: senaMonto,
-      sena_estado: 'pendiente',
-    })
-    .select()
-    .single()
-
+  // Guardar. El token es el link del turno: en la base queda solo su huella.
+  const token = nuevoToken()
+  let servidor: ReturnType<typeof createServiceClient>
+  try {
+    servidor = createServiceClient()
+  } catch {
+    console.error('[reservas] Falta SUPABASE_SERVICE_ROLE_KEY: no se puede reservar.')
+    return { error: 'No pudimos guardar la reserva en este momento. Escribile al local por WhatsApp.' }
+  }
+  const { data: guardado, error } = await servidor.rpc('reservar_turno', {
+    p_local: local.id, p_barbero: barbero_id, p_servicio: servicio_id, p_fecha: fecha, p_hora: `${hora}:00`,
+    p_metodo: metodo_pago, p_cliente: profile?.id ?? null,
+    p_nombre: nombre, p_telefono: telefono, p_email: email, p_token: token,
+  })
   if (error) {
-    // Manejo específico para el índice único que previene solapamiento exacto
-    // (queda por si dos clientes confirman la misma hora en el mismo instante)
-    if (error.message.includes('turnos_no_overlap_idx')) {
-      return { error: 'El horario que elegiste ya no está libre. Elegí otro de la lista.', horarioOcupado: true }
-    }
-    return { error: error.message }
+    if (error.code === 'RT002') return { error: error.message, horarioOcupado: true }
+    if (error.code === 'RT001') return { error: error.message, tope: true }
+    if (error.code === 'P0001') return { error: error.message }
+    console.error('[reservas] No se pudo guardar la reserva:', error.message)
+    return { error: 'No pudimos guardar la reserva. Probá de nuevo en un momento.' }
   }
+  const turno = guardado as { id: string; estado: 'confirmado' | 'pendiente'; sena_monto: number; cancelacion_horas: number }
+  const link = linkDelTurno(local.slug, token)
 
-  // 3. Enviar email de confirmación
-  if (barbero && servicio) {
-    // Formatear la fecha para que sea más legible, ej "24/06/2026" o similar
-    const [year, month, day] = fecha.split('-')
-    const fechaLegible = `${day}/${month}/${year}`
-    
-    // El turno YA está guardado. Si el mail falla (falta la API key, el dominio
-    // no está verificado, Resend caído) se registra y se sigue: perder el aviso
-    // es molesto, perder la reserva confirmada es inaceptable.
-    const envio = await sendConfirmacionTurno({
-      ...datosDelLocal(local),
-      nombreCliente: `${profile.nombre} ${profile.apellido}`,
-      emailCliente: profile.email,
-      nombreBarbero: `${barbero.nombre} ${barbero.apellido}`,
-      servicio: servicio.nombre,
-      fecha: fechaLegible,
-      hora
-    })
-    if (!envio.ok) console.error('[reservas] no se pudo enviar la confirmación:', envio.error)
-  }
+  // Los nombres para el mail (datos públicos del local).
+  const supabase = await createClient()
+  const [{ data: barbero }, { data: servicio }] = await Promise.all([
+    supabase.from('barberos').select('nombre, apellido').eq('id', barbero_id).eq('local_id', local.id).maybeSingle(),
+    supabase.from('servicios').select('nombre').eq('id', servicio_id).eq('local_id', local.id).maybeSingle(),
+  ])
 
-  // 4. Que las pantallas muestren el turno nuevo
+  // El turno YA está guardado: si el mail falla, se registra y se sigue.
+  const [a, m, d] = fecha.split('-')
+  const envio = await sendConfirmacionTurno({
+    ...datosDelLocal(local),
+    nombreCliente: nombre,
+    emailCliente: email,
+    nombreBarbero: barbero ? `${barbero.nombre} ${barbero.apellido}`.trim() : '',
+    servicio: servicio?.nombre ?? '',
+    fecha: `${d}/${m}/${a}`,
+    hora,
+    link,
+    cancelacionHoras: turno.cancelacion_horas,
+    ...(turno.estado === 'pendiente' && {
+      senaPendiente: { monto: formatPrecio(turno.sena_monto), porTransferencia: metodo_pago !== 'mercadopago', alias: local.aliasPago || undefined },
+    }),
+  })
+  if (!envio.ok) console.error('[reservas] no se pudo enviar la confirmación:', envio.error)
+
   refrescarLocales()
 
-  // 5. Pago de la seña según el método elegido y cómo cobra el local.
-  //    La confirmación del pago NO pasa por acá: la decide el aviso de Mercado
-  //    Pago (api/mp/webhook), verificando el pago con la cuenta del local.
-  const porTransferencia = { success: true, turnoId: data.id, metodo: metodo_pago, sena: senaMonto, alias: local.aliasPago }
-  if (metodo_pago !== 'mercadopago' || senaMonto <= 0) return porTransferencia
+  const base = {
+    ok: true as const, turnoId: turno.id, link, estado: turno.estado, sena: turno.sena_monto, metodo: metodo_pago,
+    alias: local.aliasPago, cancelacionHoras: turno.cancelacion_horas, mail: envio.ok,
+  }
+  if (metodo_pago !== 'mercadopago' || turno.sena_monto <= 0) return base
+  // En una demo nunca se cobra: la pantalla explica cómo sería.
+  if (modo === 'muestra') return { ...base, muestra: true }
 
-  // En una demo nunca se cobra (decisión 5): el turno queda como cualquier
-  // otro, y la pantalla explica cómo sería el pago en el local de verdad.
-  if (modo === 'muestra') return { muestra: true, turnoId: data.id, sena: senaMonto }
-
+  // La seña por Mercado Pago. La confirmación del pago NO pasa por acá: la
+  // decide el aviso de Mercado Pago (api/mp/webhook), verificando el pago.
   try {
     const cuenta = await cuentaDelLocal(local.id)
     if (!cuenta) throw new Error('el local no tiene una cuenta de Mercado Pago vigente')
     const cobro = await crearPreferencia(cuenta.token, {
       items: [{
-        id: data.id,
-        title: `Seña ${local.senaPorcentaje}% — ${servicio.nombre} (${local.nombreCorto})`,
+        id: turno.id,
+        title: `Seña ${local.senaPorcentaje}% — ${servicio?.nombre ?? 'turno'} (${local.nombreCorto})`,
         quantity: 1,
-        unit_price: senaMonto,
+        unit_price: turno.sena_monto,
         currency_id: 'ARS',
       }],
-      payer: { email: profile.email },
-      external_reference: referenciaDe({ tipo: 'turno', id: data.id }),
-      ...direccionesDelCobro(local, { ok: '/turnos', error: '/turnos' }),
+      payer: { email },
+      external_reference: referenciaDe({ tipo: 'turno', id: turno.id }),
+      // Vuelve a una página sin datos en la dirección: el link del turno nunca
+      // viaja a Mercado Pago (la pantalla lo guarda en el navegador antes de salir).
+      ...direccionesDelCobro(local, { ok: '/reserva-lista', error: '/reserva-lista' }),
     })
-    // Con la llave del servidor y filtrado por local: con la sesión del
-    // cliente la base lo rechazaba sin avisar (al cliente solo le deja
-    // cancelar; anotado en la Fase 0).
-    await createServiceClient().from('turnos').update({ mp_preference_id: cobro.id }).eq('id', data.id).eq('local_id', local.id)
-    return { mp: true, url_checkout: cobro.url, turnoId: data.id }
+    await servidor.from('turnos').update({ mp_preference_id: cobro.id }).eq('id', turno.id).eq('local_id', local.id)
+    return { ...base, urlCheckout: cobro.url }
   } catch (err) {
     console.error('[reservas] No se pudo armar el cobro de la seña:', err instanceof Error ? err.message : err)
     // El turno ya está guardado: la seña se puede pagar por transferencia.
-    return porTransferencia
+    return { ...base, sinMercadoPago: true }
   }
 }
 
@@ -331,6 +367,9 @@ export async function getTurnosCliente(slug: string) {
       hora,
       estado,
       no_vino,
+      completado_at,
+      cancelacion_horas,
+      sena_estado,
       barberos ( nombre, apellido ),
       servicios ( nombre, duracion_minutos, precio ),
       resenas ( id )
@@ -344,73 +383,30 @@ export async function getTurnosCliente(slug: string) {
   return data
 }
 
-export async function cancelarTurno(turnoId: string, slug?: string) {
-  // Por id: la base solo deja ver y cancelar los turnos propios (Fase 2).
-  const profile = await requireProfile()
+/**
+ * El cliente con cuenta cancela un turno suyo (0021): solo si falta más que el
+ * plazo del turno. Si había pagado la seña, se le devuelve.
+ */
+export async function cancelarTurno(turnoId: string, slug?: string): Promise<{ error?: string; fueraDePlazo?: boolean; devolucion?: string | null }> {
+  await requireProfile()
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
   const supabase = await createClient()
 
-  // 1. Obtener turno para validar propiedad y datos para el email
-  const { data: turno, error: getErr } = await supabase
-    .from('turnos')
-    .select(`
-      id,
-      cliente_id,
-      local_id,
-      fecha,
-      hora,
-      estado,
-      barberos ( nombre, apellido ),
-      servicios ( nombre )
-    `)
-    .eq('id', turnoId)
-    .single()
-
-  if (getErr || !turno) return { error: 'Turno no encontrado' }
-  if (turno.cliente_id !== profile.id) return { error: 'No autorizado' }
-  if (turno.estado === 'cancelado') return { error: 'El turno ya está cancelado' }
-  // Un turno que ya pasó no se cancela (contaría como cancelado en los reportes
-  // del local). La hora, en la zona del local.
-  const delTurno = slug ? await getLocal(slug) : null
-  const ahora = ahoraEnZona(delTurno && delTurno.id === turno.local_id ? delTurno.zonaHoraria : 'America/Argentina/Buenos_Aires')
-  if (turno.fecha < ahora.fecha || (turno.fecha === ahora.fecha && aMinutos(turno.hora) <= ahora.minutos)) {
-    return { error: 'Ese turno ya pasó: no se puede cancelar.' }
+  // La base revisa que sea suyo, que no haya pasado y el plazo.
+  const { data, error } = await supabase.rpc('cancelar_turno_propio', { p_turno: turnoId })
+  if (error) {
+    if (error.code === 'RT003') return { error: error.message, fueraDePlazo: true }
+    return { error: error.message }
   }
+  const r = data as { turno: string; local: string; sena: SenaAlCancelar }
 
-  // 2. Actualizar estado
-  const { error: updErr } = await supabase
-    .from('turnos')
-    .update({ estado: 'cancelado' })
-    .eq('id', turnoId)
-
-  if (updErr) return { error: updErr.message }
-
-  // 3. Enviar email
-  const [year, month, day] = turno.fecha.split('-')
-  const fechaLegible = `${day}/${month}/${year}`
-  
-  // El tipado que retorna Supabase de los joins es un array o un objeto único según si es 1:1.
-  // Barberos y servicios son tablas relacionadas donde el turno tiene las FK, así que es objeto único.
-  const barbero = (Array.isArray(turno.barberos) ? turno.barberos[0] : turno.barberos) as { nombre: string; apellido: string }
-  const servicio = (Array.isArray(turno.servicios) ? turno.servicios[0] : turno.servicios) as { nombre: string }
-
-  // Mismo criterio que en la confirmación: el turno ya se canceló en la base,
-  // así que un fallo del mail no puede tirar abajo la operación.
-  // El local del mail: el de la página, solo si es el del turno.
+  // La seña y el mail: con el local de la página, solo si es el del turno.
   const local = slug ? await getLocal(slug) : null
-  if (local && local.id === turno.local_id) {
-    const envio = await sendCancelacionTurno({
-      ...datosDelLocal(local),
-      nombreCliente: `${profile.nombre} ${profile.apellido}`,
-      emailCliente: profile.email,
-      nombreBarbero: `${barbero.nombre} ${barbero.apellido}`,
-      servicio: servicio.nombre,
-      fecha: fechaLegible,
-      hora: formatHora(turno.hora)
-    })
-    if (!envio.ok) console.error('[reservas] no se pudo enviar la cancelación:', envio.error)
+  let devolucion: string | null = null
+  if (local && local.id === r.local && r.sena !== 'ya_estaba') {
+    devolucion = (await trasCancelar(local, turnoId, r.sena)).devolucion
   }
 
   refrescarLocales()
-
-  return { success: true }
+  return { devolucion }
 }

@@ -17,7 +17,8 @@ import Link from 'next/link'
 import { useLocal } from '@/components/local/LocalProvider'
 import { Spinner } from '@/components/ui/Spinner'
 import { guardarDatosDelLocal, type EstadoDatosLocal } from '@/app/actions/local'
-import { MEDIOS_DE_PAGO, rutaLocal } from '@/lib/local-datos'
+import { MEDIOS_DE_PAGO, PLAZOS_DE_CANCELACION, rutaLocal } from '@/lib/local-datos'
+import { plazoEnPalabras } from '@/lib/turnos-datos'
 import { ACENTOS, type Acento } from '@/lib/acentos'
 import { ImageUploadField } from '@/components/ui/ImageUploadField'
 
@@ -91,6 +92,16 @@ export default function DatosDelLocalPage() {
         <Seccion titulo="Seña y pagos">
           <Campo etiqueta="Seña para confirmar un turno (%)" nombre="sena_porcentaje" inicial={String(local.senaPorcentaje)} tipo="number" min={0} maxNum={100} requerido />
           <Campo etiqueta="Alias para transferencias" nombre="alias_pago" inicial={local.aliasPago} max={60} />
+          <div className="sm:col-span-2">
+            <label className={etiquetaCls} htmlFor="cancelacion_horas">Hasta cuándo puede cancelar el cliente solo</label>
+            <select id="cancelacion_horas" name="cancelacion_horas" defaultValue={String(local.cancelacionHoras)} className={inputCls}>
+              {PLAZOS_DE_CANCELACION.map((h) => <option key={h} value={h}>{plazoEnPalabras(h)} del turno</option>)}
+            </select>
+            <p className="text-xs text-zinc-500 mt-1.5">
+              Hasta ese momento, el cliente cancela desde su link y se le devuelve la seña. Después, te tiene que escribir.
+              Si lo cambiás, vale para las reservas nuevas: las que ya están siguen con el plazo que tenían.
+            </p>
+          </div>
           <fieldset className="sm:col-span-2">
             <legend className={etiquetaCls}>Medios de pago que aceptan (se muestran en la página)</legend>
             <div className="flex flex-wrap gap-3">

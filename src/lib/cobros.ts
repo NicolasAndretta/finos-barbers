@@ -24,6 +24,10 @@
  *        - que el monto sea el de la seña o el del pedido.
  *      Lo que la página de vuelta trae en la dirección (estado, número de
  *      pago) NO se cree: cualquiera la puede escribir a mano.
+ *
+ *   4. devolverSena: devuelve por Mercado Pago la seña de un turno cancelado a
+ *      tiempo (0021). Recién la marca devuelta verificarPago, cuando Mercado
+ *      Pago confirma que el pago está devuelto.
  */
 
 import 'server-only'
@@ -31,7 +35,7 @@ import { cache } from 'react'
 import { createServiceClient } from '@/lib/supabase'
 import { urlPublica } from '@/lib/sitio'
 import { cuentaDelLocal, estadoConexion } from '@/lib/mp-conexion'
-import { consultarPago, ErrorDeMercadoPago, type PagoMP } from '@/lib/mercadopago'
+import { consultarPago, ErrorDeMercadoPago, reembolsarPago, type PagoMP } from '@/lib/mercadopago'
 import type { LocalPublico } from '@/lib/local-datos'
 
 // ─── 1. Cómo cobra cada local ───────────────────────────────────────────────
@@ -150,7 +154,7 @@ const TRADUCCION: Record<string, ResultadoPago> = {
 
 // Qué le avisa al registro cada respuesta que pide atención.
 const PARA_REVISAR: Record<string, string> = {
-  pagada_turno_cancelado: 'se cobró la seña de un turno que el cliente había cancelado',
+  pagada_turno_cancelado: 'se cobró la seña de un turno que ya estaba cancelado: quedó "a devolver" y se pidió la devolución',
   confirmado_sin_stock: 'se cobró un pedido y no alcanzaba el stock: reponer o devolver',
   revisar_enviado: 'llegó una devolución de un pedido que ya se había enviado: la mercadería salió',
   monto_distinto: 'el monto cobrado no coincide con el del turno o el pedido: NO se marcó pagado',
@@ -213,5 +217,94 @@ export async function verificarPago(localId: string, pagoId: string): Promise<Ve
   if (PARA_REVISAR[respuesta]) {
     console.error(`[cobros] ⚠️ REVISAR — local ${localId}, ${referencia.tipo} ${referencia.id}, pago ${pagoId}: ${PARA_REVISAR[respuesta]}.`)
   }
+  // La seña entró cuando el turno ya estaba cancelado (0021): se le devuelve al
+  // cliente. Si no sale, queda "a devolver" a la vista del local.
+  if (respuesta === 'pagada_turno_cancelado') await devolverSena(localId, referencia.id)
   return { resultado: TRADUCCION[respuesta] ?? 'revisar', referencia }
+}
+
+// ─── 4. Devolver una seña ───────────────────────────────────────────────────
+
+export type ResultadoDevolucion =
+  | 'devuelta'          // Mercado Pago confirmó que está devuelta
+  | 'en_curso'          // Mercado Pago la aceptó y la está procesando: se confirma con su aviso
+  | 'la_devuelve_el_local' // se pagó por transferencia o en efectivo: no hay nada automático
+  | 'fallo'             // no salió: queda "a devolver", con el motivo a la vista del local
+  | 'nada_que_devolver' // la seña no estaba "a devolver"
+
+/** El motivo, en palabras para el local, de por qué una devolución no salió. */
+function motivoDelFallo(err: unknown): string {
+  const estado = err instanceof ErrorDeMercadoPago ? err.estado : 0
+  if (estado === 401 || estado === 403) {
+    return 'Mercado Pago no dejó devolverla: el permiso de la cuenta conectada venció o no alcanza. Reconectá Mercado Pago en Cobros y tocá Reintentar, o devolvela desde tu cuenta de Mercado Pago.'
+  }
+  if (estado === 400) {
+    return 'Mercado Pago rechazó la devolución (puede ser que no haya saldo en la cuenta). Tocá Reintentar más tarde, o devolvela desde tu cuenta de Mercado Pago.'
+  }
+  return 'Mercado Pago no contestó. Tocá Reintentar en un rato.'
+}
+
+/**
+ * Devuelve la seña de un turno que quedó "a devolver" (cancelado a tiempo, o
+ * cancelado por el local). Solo si se pagó por Mercado Pago: una transferencia
+ * la devuelve el local, a mano.
+ *
+ *   1. Se le pide la devolución a Mercado Pago con la cuenta del local, con una
+ *      clave fija por turno: si se pide dos veces, devuelve una sola.
+ *   2. Se vuelve a consultar el pago (verificarPago). Recién si Mercado Pago
+ *      dice que está devuelto, la seña queda "devuelta" y sale de la caja.
+ *   3. Si algo falla, la seña sigue "a devolver" y el motivo queda escrito, a
+ *      la vista del local, que la puede reintentar.
+ *
+ * Se puede llamar todas las veces que haga falta.
+ */
+export async function devolverSena(localId: string, turnoId: string): Promise<ResultadoDevolucion> {
+  const servidor = createServiceClient()
+  const anotar = async (detalle: string) => {
+    const { error } = await servidor.rpc('anotar_devolucion', { p_local: localId, p_turno: turnoId, p_detalle: detalle })
+    if (error) console.error(`[cobros] No se pudo anotar la devolución del turno ${turnoId}: ${error.message}`)
+  }
+
+  const { data: turno, error } = await servidor
+    .from('turnos')
+    .select('sena_estado, mp_payment_id')
+    .eq('id', turnoId)
+    .eq('local_id', localId)
+    .maybeSingle()
+  if (error || !turno) {
+    console.error(`[cobros] No se pudo leer el turno ${turnoId} para devolver la seña:`, error?.message ?? 'no existe')
+    return 'fallo'
+  }
+  if (turno.sena_estado !== 'a_devolver') return turno.sena_estado === 'devuelta' ? 'devuelta' : 'nada_que_devolver'
+  if (!turno.mp_payment_id) return 'la_devuelve_el_local'
+
+  let cuenta: Awaited<ReturnType<typeof cuentaDelLocal>>
+  try {
+    cuenta = await cuentaDelLocal(localId)
+  } catch (err) {
+    console.error(`[cobros] No se pudo leer la cuenta del local ${localId}:`, err instanceof Error ? err.message : err)
+    await anotar('No se pudo leer la cuenta de Mercado Pago del local. Tocá Reintentar en un rato.')
+    return 'fallo'
+  }
+  if (!cuenta) {
+    await anotar('El local no tiene Mercado Pago conectado. Conectalo en Cobros y tocá Reintentar, o devolvela desde tu cuenta de Mercado Pago.')
+    return 'fallo'
+  }
+
+  try {
+    await reembolsarPago(cuenta.token, turno.mp_payment_id, `devolucion-turno-${turnoId}`)
+  } catch (err) {
+    console.error(`[cobros] Mercado Pago no devolvió la seña del turno ${turnoId}:`, err instanceof Error ? err.message : err)
+    // Puede que ya estuviera devuelta (por ejemplo, el local la devolvió desde
+    // su Mercado Pago): se consulta el pago antes de dar por fallada la devolución.
+    const ahora = await verificarPago(localId, turno.mp_payment_id)
+    if (ahora.resultado === 'devuelto' || ahora.resultado === 'ya_estaba') return 'devuelta'
+    await anotar(motivoDelFallo(err))
+    return 'fallo'
+  }
+
+  const verificado = await verificarPago(localId, turno.mp_payment_id)
+  if (verificado.resultado === 'devuelto' || verificado.resultado === 'ya_estaba') return 'devuelta'
+  await anotar('Mercado Pago aceptó la devolución y la está procesando. Se marca devuelta sola cuando la confirme.')
+  return 'en_curso'
 }

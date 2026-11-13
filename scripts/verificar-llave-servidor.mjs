@@ -31,10 +31,17 @@ const REVISADOS = {
   'src/lib/mp-conexion.ts#cuentaDelLocal': 'tokens: renueva el de UN local (eq local_id)',
   'src/lib/mp-conexion.ts#desconectar': 'tokens: borra la de UN local (eq local_id), con permiso revisado en la acción',
   'src/lib/cobros.ts#verificarPago': 'aplica un pago ya verificado con las funciones de la 0011 (solo el servidor puede usarlas), que revisan local y monto',
+  'src/lib/cobros.ts#devolverSena': 'devolución de una seña (0021): lee un turno de UN local (eq id y eq local_id) y anota el motivo con anotar_devolucion, que también filtra por local',
   // Compras y reservas.
   'src/app/actions/checkout.ts#crearPedido': 'compra sin cuenta: productos filtrados por el local de la página (eq local_id); el pedido y sus renglones se crean con ese local',
   'src/app/actions/reservas.ts#getDisponibilidad': 'turnos de otros (solo hora y duración) y reglas privadas del local: filtrado por el local del servicio y un barbero de ese local; solo sale la lista de horarios',
-  'src/app/actions/reservas.ts#crearReserva': 'guarda la referencia del cobro del turno recién creado (eq id y eq local_id)',
+  'src/app/actions/reservas.ts#crearReserva': 'reserva con reservar_turno (0020, solo el servidor: así el tope por conexión no se saltea), que revisa que servicio y profesional sean del local; y guarda la referencia del cobro del turno recién creado (eq id y eq local_id)',
+  // Sin cuenta (0019 a 0021): las funciones de la base las puede llamar solo el servidor, que antes pone un tope por conexión.
+  'src/app/actions/solicitudes.ts#registrarSolicitud': 'pedido de baja o arrepentimiento: registrar_solicitud (solo el servidor), sin local que filtrar (el pedido es del producto)',
+  'src/app/actions/mi-turno.ts#cancelarPorLink': 'cancelar con el link de un turno: cancelar_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
+  'src/app/actions/mi-turno.ts#dejarResenaPorLink': 'reseña con el link de un turno: dejar_resena_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
+  'src/lib/turnos-servidor.ts#turnoPorLink': 'la página del link de un turno: turno_por_link busca por la huella del token (no se puede listar); la página compara el local',
+  'src/lib/turnos-servidor.ts#trasCancelar': 'después de cancelar: lee el turno de UN local (eq id y eq local_id) para el mail',
   'src/app/[local]/(tienda)/checkout/success/page.tsx#SuccessPage': 'estado de un pedido que pudo ser sin cuenta: solo id y estado, de un pedido de ESTE local (eq local_id)',
   // Cuentas de barbero.
   'src/app/actions/barberos.ts#adminCrearCuentaBarbero': 'crear una cuenta ya confirmada (auth.admin): permiso revisado en el local, el barbero tiene que ser de ESE local, y la membresía se crea en ESE local',
