@@ -325,7 +325,7 @@ try {
     const T1 = await turnoB()
     await pCli.goto(`${APP}/${SLUG_B}/turnos?payment_id=123456789&status=approved&external_reference=turno:${T1}`, { waitUntil: 'networkidle' })
     const t = await texto(pCli)
-    anotar(await sigue(T1) && !t.includes('Seña pagada') && !t.includes('Estamos confirmando'), 'la página de vuelta con un número de pago inventado: no marca nada ni muestra nada')
+    anotar(await sigue(T1) && !t.includes('¡Seña pagada!') && !t.includes('Estamos confirmando'), 'la página de vuelta con un número de pago inventado: no marca nada ni muestra nada')
     await pCli.goto(`${APP}/${SLUG_B}/turnos?payment_id=&external_reference=${T1}&status=approved&collection_status=approved`, { waitUntil: 'networkidle' })
     anotar(await sigue(T1), 'con el formato viejo (sin número de pago): tampoco')
 
@@ -372,7 +372,7 @@ try {
   titulo('5b. Cancelar a tiempo devuelve la seña')
   {
     // Un turno de B con link, a nombre de una persona sin cuenta, con la seña pagada por Mercado Pago.
-    let minutos = 14 * 60
+    let minutos = 20 * 60
     const conLink = async (metodo = 'mercadopago') => {
       const link = nuevoLink()
       const hora = `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}:00`

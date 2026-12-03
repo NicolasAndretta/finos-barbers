@@ -259,6 +259,8 @@ try {
   const vieja = await rpc(cliente.token, 'dejar_resena', { p_turno: tViejo, p_rating: 5, p_texto: 'Hace mucho' })
   anotar(!sinMarcar.ok && /marca que fuiste/.test(sinMarcar.mensaje), 'que haya pasado la hora no alcanza: el local tiene que marcar que vino (0021)', sinMarcar.mensaje)
   anotar(!vieja.ok && /14 días/.test(vieja.mensaje), 'y hasta 14 días después de esa marca', vieja.mensaje)
+  // No cuentan para los reportes de más abajo.
+  await q(`delete from public.turnos where id = any($1::uuid[])`, [[tSinMarcar, tViejo]])
   const resenaId = (await uno(`select id from public.resenas where turno_id = $1`, [t1])).id
   const editar = await pedir('PATCH', `/rest/v1/resenas?id=eq.${resenaId}`, { token: dueno.token, cuerpo: { texto: 'Malísimo' } })
   const borrar = await pedir('DELETE', `/rest/v1/resenas?id=eq.${resenaId}`, { token: dueno.token })

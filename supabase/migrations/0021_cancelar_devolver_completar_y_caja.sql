@@ -48,7 +48,7 @@ alter table public.turnos add column if not exists cobrado_at timestamptz;
 alter table public.turnos add column if not exists devolucion_pedida_at timestamptz;
 alter table public.turnos add column if not exists devolucion_detalle text;
 alter table public.turnos add column if not exists devolucion_hecha_at timestamptz;
-alter table public.turnos add column if not exists devolucion_hecha_por uuid references public.profiles (id) on delete set null;
+alter table public.turnos add column if not exists devolucion_hecha_por uuid;
 
 -- "Vino": solo la primera vez se marcan los turnos viejos que hoy se pueden
 -- reseñar (ya pasaron, sin cancelar y sin "No vino"). Con la fecha de hoy: así
@@ -58,7 +58,7 @@ begin
   if not exists (select 1 from information_schema.columns
                   where table_schema = 'public' and table_name = 'turnos' and column_name = 'completado_at') then
     alter table public.turnos add column completado_at timestamptz;
-    alter table public.turnos add column completado_por uuid references public.profiles (id) on delete set null;
+    alter table public.turnos add column completado_por uuid;
     update public.turnos t
        set completado_at = now()
       from public.locales l
@@ -67,6 +67,13 @@ begin
        and (t.fecha + t.hora) < (now() at time zone l.zona_horaria);
   end if;
 end $completado$;
+
+-- completado_por y devolucion_hecha_por van SIN vínculo a profiles a propósito: turnos ya está
+-- unido a profiles por cliente_id, y con más de un vínculo la API de la base no sabe cuál usar
+-- cuando la app pide "el turno con su cliente" (profiles(...)). Son solo un registro de quién fue.
+-- (Si una versión anterior de esta migración los dejó, se sacan.)
+alter table public.turnos drop constraint if exists turnos_completado_por_fkey;
+alter table public.turnos drop constraint if exists turnos_devolucion_hecha_por_fkey;
 
 comment on column public.turnos.completado_at is
   'Cuándo el local marcó que el cliente vino. Vacío: no lo marcó. Sin esta marca no se puede reseñar.';

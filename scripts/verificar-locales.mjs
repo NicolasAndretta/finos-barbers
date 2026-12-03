@@ -61,7 +61,13 @@ const RE_369 = /\b(trabajos|fotos|videos|galeria)\b/
  * turnos_no_overlap_idx: un barbero no puede tener dos turnos a la misma hora.
  * El barbero ya es de un solo local, así que no hace falta sumar local_id.
  */
-const UNICOS_PERMITIDOS = ['turnos_no_overlap_idx']
+const UNICOS_PERMITIDOS = [
+  'turnos_no_overlap_idx',
+  // 0020: la huella del link de un turno es única en toda la base (cada link abre un solo turno).
+  'turnos_link_huella_idx',
+  // 0021: un movimiento de caja por turno y concepto. El turno ya es de un solo local.
+  'transacciones_turno_concepto_idx',
+]
 
 const ROBLE = '00000000-0000-4000-a000-000000000001'
 const CARPETA_MIGRACIONES = path.join('supabase', 'migrations')

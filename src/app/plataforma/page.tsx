@@ -4,6 +4,7 @@
  */
 
 import Link from 'next/link'
+import { unstable_rethrow } from 'next/navigation'
 import { cuantoFaltaParaResponder, cuantoLeQueda, getResumenLocales, getSolicitudes, loQueFalta, type ResumenLocal, type Solicitud } from '@/lib/plataforma'
 import { RUBROS } from '@/lib/plantillas'
 import { getPlanes } from '@/lib/planes'
@@ -25,6 +26,9 @@ async function pedidosSinResponder(): Promise<Solicitud[] | null> {
   try {
     return (await getSolicitudes()).filter((s) => !s.respondidaAt)
   } catch (err) {
+    // Lo que es de Next (la página usa cookies, una redirección) sigue su camino: si no, el build
+    // lo anotaba como error y la página podía quedar armada de antemano con el aviso.
+    unstable_rethrow(err)
     console.error('[plataforma] No se pudieron leer los pedidos de baja y arrepentimiento:', err instanceof Error ? err.message : err)
     return null
   }

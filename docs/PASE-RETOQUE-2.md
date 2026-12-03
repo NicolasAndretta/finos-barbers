@@ -54,6 +54,11 @@
 - **Lo que deja de anotar:** confirmar un turno o marcar "Vino" ya no anotan plata. Lo que ya está
   en la caja no se toca.
 
+**De paso (las capturas del 02/12)**
+- **"Marcar que vinieron":** la barra de los turnos elegidos aparece abajo de la pantalla. Arriba
+  quedaba tapada por el encabezado del panel.
+- **La caja en el celu:** las tarjetas de montos van de a una. De a dos, a 320 px se cortaban.
+
 **Los términos y la privacidad**
 - **Los términos:** dicen cómo se reserva sin cuenta, el plazo de cada local, cuándo se devuelve la
   seña y la regla de las reseñas.
@@ -104,7 +109,8 @@ node scripts/migrate.mjs --env .env.produccion.local --produccion supabase/migra
       reservado!" y el link del turno, con "Copiar" y "Guardarlo en mi WhatsApp".
 - [ ] Abrí el link: se ve el turno y el botón "Cancelar el turno". Cancelalo.
 - [ ] `/roble/admin/turnos`: el turno aparece con tu nombre, "(sin cuenta)" y tu WhatsApp.
-- [ ] En un turno que ya pasó: "Vino" y "No vino". Seleccioná dos y "Marcar que vinieron".
+- [ ] En un turno que ya pasó: "Vino" y "No vino". Seleccioná dos: abajo de la pantalla aparece la
+      barra con "Marcar que vinieron". Tocala.
 - [ ] `/roble/admin/local`: el plazo para cancelar, al final de la seña.
 
 **Los pedidos de baja:**

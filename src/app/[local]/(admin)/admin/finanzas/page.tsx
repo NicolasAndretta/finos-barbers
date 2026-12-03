@@ -105,9 +105,11 @@ function KpiCard({ label, valor, signo, color }: {
     color === 'red'     ? 'text-red-400'     : 'text-amber-400'
 
   return (
-    <div className="bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-col gap-2">
+    <div className="min-w-0 bg-zinc-900 border border-zinc-800 rounded-2xl p-5 flex flex-col gap-2">
       <span className="text-zinc-500 text-xs font-semibold uppercase tracking-wider leading-tight">{label}</span>
-      <span className={`text-2xl font-black tabular-nums ${colorClass}`}>
+      {/* De 1024 a 1279 px van cuatro por fila: un punto más chico. Y si igual no entra
+          (un monto muy grande), baja de renglón antes que salirse de la tarjeta. */}
+      <span className={`text-2xl lg:text-xl xl:text-2xl font-black tabular-nums [overflow-wrap:anywhere] ${colorClass}`}>
         {signo && valor > 0 ? '+' : ''}{formatMonto(valor)}
       </span>
     </div>
@@ -290,8 +292,9 @@ export default function AdminFinanzasPage() {
         </button>
       </div>
 
-      {/* KPI cards — siempre visibles, reflejan el mes seleccionado */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* KPI cards — siempre visibles, reflejan el mes seleccionado. Una por fila en el celu:
+          de a dos, a 320 px los montos se salían de la tarjeta y quedaban cortados (02/12). */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard label={`Ingresos — ${MES_NOMBRES[mesActual.month]}`} valor={kpis.ingresos} color="emerald" />
         <KpiCard label={`Egresos — ${MES_NOMBRES[mesActual.month]}`}  valor={kpis.egresos}  color="red" />
         <KpiCard label={`Balance — ${MES_NOMBRES[mesActual.month]}`}  valor={kpis.balance}  color="auto" signo />

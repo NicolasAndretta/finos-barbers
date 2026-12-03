@@ -223,13 +223,18 @@ try {
     anotar(r.every((x) => x.ok), 'con el de la pantalla, 5 turnos por venir (el WhatsApp con o sin código de país es el mismo)', r.map((x) => x.mensaje).join(' | '))
     const sexto = await reservar(f, '14:00:00')
     anotar(!sexto.ok && sexto.codigo === 'RT001' && /5 turnos/.test(sexto.mensaje), 'el sexto, no', sexto.mensaje)
-    const porMail = await reservar(f, '14:00:00', { telefono: '5491177777777' })
-    anotar(!porMail.ok && porMail.codigo === 'RT001', 'tampoco con otro WhatsApp pero el mismo mail')
     const cancelo = await servidor('cancelar_por_link', { p_token: r[0].token })
     const ahora = await reservar(f, '14:00:00')
     anotar(cancelo.ok && ahora.ok, 'cancelado uno, se libera el lugar (los cancelados no cuentan)')
     const otraPersona = await reservar(f, '15:00:00', { telefono: '5491166666666', email: `otra.${sello}@example.com` })
     anotar(otraPersona.ok, 'otra persona reserva sin problema')
+    // Por mail: 5 turnos con el mismo mail y WhatsApp distintos; el sexto, no.
+    const mailTope = `tope.${sello}@example.com`
+    const f2 = enDias(10)
+    const porMail = []
+    for (let i = 0; i < 5; i++) porMail.push(await reservar(f2, `${String(10 + i).padStart(2, '0')}:00:00`, { telefono: `54911777700${i}0`, email: mailTope }))
+    const sextoMail = await reservar(f2, '16:00:00', { telefono: '5491177770099', email: mailTope.toUpperCase() })
+    anotar(porMail.every((x) => x.ok) && !sextoMail.ok && sextoMail.codigo === 'RT001', 'y por mail: con 5 turnos del mismo mail, el sexto no (aunque cambie el WhatsApp)')
   }
 
   // ─── 4. El plazo para cancelar ─────────────────────────────────────────────
@@ -346,6 +351,16 @@ try {
       await casilla.check()
       cuantas++
     }
+    // La barra de los seleccionados se tiene que ver donde está el dueño (abajo, en el último que
+    // eligió): pegada arriba quedaba tapada por el encabezado del panel (capturas del 02/12).
+    await p.locator(`[data-turno="${ids.at(-1)}"]`).scrollIntoViewIfNeeded()
+    const barraSeVe = await p.getByText('2 turnos seleccionados').evaluate((t) => {
+      const barra = t.parentElement
+      const r = barra.getBoundingClientRect()
+      const encima = document.elementFromPoint(r.left + r.width / 2, r.top + Math.min(r.height, 40) / 2)
+      return r.top >= 0 && r.bottom <= window.innerHeight && barra.contains(encima)
+    })
+    anotar(barraSeVe, 'con dos turnos elegidos, la barra "Marcar que vinieron" se ve (no la tapa el encabezado)')
     await p.getByRole('button', { name: 'Marcar que vinieron' }).click()
     await p.getByText('Listo: turnos marcados.').waitFor({ timeout: 30_000 })
     const marcados = await q(`select completado_at from public.turnos where id = any($1::uuid[])`, [ids])

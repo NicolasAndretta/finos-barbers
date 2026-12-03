@@ -186,8 +186,8 @@ try {
     const codigo = contenido.match(new RegExp(`RT-${prefijo}-\\d{6}-[A-Z0-9]{4}`))?.[0]
     anotar(Boolean(codigo) && contenido.includes('Carla Prueba') && contenido.includes('Barbería de Prueba'),
       `${ruta}: sin registrarse, da el código de la solicitud con sus datos`)
-    const guardado = codigo ? (await q('select tipo, mail, vence_at - creada_at as plazo from public.solicitudes where codigo = $1', [codigo]))[0] : null
-    anotar(guardado?.tipo === (prefijo === 'BAJ' ? 'baja' : 'arrepentimiento') && guardado?.mail === MAIL_PEDIDO && guardado?.plazo?.hours === 24,
+    const guardado = codigo ? (await q('select tipo, mail, extract(epoch from vence_at - creada_at) / 3600 as horas from public.solicitudes where codigo = $1', [codigo]))[0] : null
+    anotar(guardado?.tipo === (prefijo === 'BAJ' ? 'baja' : 'arrepentimiento') && guardado?.mail === MAIL_PEDIDO && Number(guardado?.horas) === 24,
       `${ruta}: el pedido quedó guardado en la base, con 24 horas para responderlo (0019)`)
     anotar(contenido.includes('No hace falta que hagas nada más'), `${ruta}: y le dice que no hace falta mandarlo`)
     if (HAY_MAIL) anotar((await estado.locator('a[href^="mailto:"]').count()) > 0, `${ruta}: el pedido se puede mandar por mail`)
