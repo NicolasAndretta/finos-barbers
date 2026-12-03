@@ -4,22 +4,64 @@ import { createClient } from '@/lib/supabase'
 import { exigirPermiso, exigirPlan, requireProfile } from '@/lib/auth'
 import { localDeAccion } from '@/lib/local'
 import { refrescarLocales } from '@/lib/refrescar'
+import { ahoraEnZona } from '@/lib/horarios'
+import { todasLasFilas } from '@/lib/paginar'
+import type { Transaccion } from '@/types'
 
 // La caja de un local la ve y la toca solo quien lo administra (el dueño y el
 // admin de la plataforma). La comercial no (Fase 2).
 
-export async function adminGetTransacciones(slug: string) {
+export type ResumenDeCaja = {
+  /** Ingresos menos egresos de toda la historia del local. */
+  acumulado: number
+  /** Desde 5 meses antes del mes actual: { mes: 'AAAA-MM', ingresos, egresos }. */
+  porMes: { mes: string; ingresos: number; egresos: number }[]
+}
+
+/**
+ * La caja de un mes (`mes` = 'AAAA-MM'): sus movimientos, y las cuentas que la
+ * pantalla muestra siempre (el balance acumulado y los últimos seis meses).
+ *
+ * Antes se traían TODOS los movimientos y se sumaban en el navegador. La API
+ * corta cada pedido en 1000 filas: pasado eso, el balance daba mal sin avisar.
+ * Ahora las sumas las hace la base (resumen_de_caja, 0023) y viaja solo el mes,
+ * de a tramos (un local con mucho movimiento pasa los 1000 en un mes).
+ */
+export async function adminGetCaja(slug: string, mes: string): Promise<{ movimientos: Transaccion[]; resumen: ResumenDeCaja }> {
   const local = await localDeAccion(slug)
   await exigirPermiso(local, 'administra')
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) throw new Error('Mes inválido')
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('transacciones')
-    .select('*')
-    .eq('local_id', local.id)
-    .order('fecha', { ascending: false })
-    .order('created_at', { ascending: false })
-  if (error) throw new Error(error.message)
-  return data
+
+  const [anio, m] = mes.split('-').map(Number)
+  const primero = `${mes}-01`
+  const ultimo = new Date(Date.UTC(anio, m, 0)).toISOString().slice(0, 10)
+  // Los seis meses del gráfico terminan en el mes de hoy (en la zona del local).
+  const [anioHoy, mesHoy] = ahoraEnZona(local.zonaHoraria).fecha.split('-').map(Number)
+  const desdeSeisMeses = new Date(Date.UTC(anioHoy, mesHoy - 6, 1)).toISOString().slice(0, 10)
+
+  const [movimientos, resumen] = await Promise.all([
+    todasLasFilas<Transaccion>((desde, hasta) => supabase
+      .from('transacciones')
+      .select('*')
+      .eq('local_id', local.id)
+      .gte('fecha', primero)
+      .lte('fecha', ultimo)
+      .order('fecha', { ascending: false })
+      .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
+      .range(desde, hasta)),
+    supabase.rpc('resumen_de_caja', { p_local: local.id, p_desde: desdeSeisMeses }),
+  ])
+  if (resumen.error) throw new Error(resumen.error.message)
+  const r = resumen.data as { acumulado: number | string; por_mes: { mes: string; ingresos: number | string; egresos: number | string }[] }
+  return {
+    movimientos: movimientos.map((t) => ({ ...t, monto: Number(t.monto) })),
+    resumen: {
+      acumulado: Number(r.acumulado ?? 0),
+      porMes: (r.por_mes ?? []).map((x) => ({ mes: x.mes, ingresos: Number(x.ingresos), egresos: Number(x.egresos) })),
+    },
+  }
 }
 
 export async function adminCrearTransaccion(formData: FormData) {

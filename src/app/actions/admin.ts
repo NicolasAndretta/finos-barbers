@@ -5,10 +5,11 @@ import { exigirPermiso, requireProfile } from '@/lib/auth'
 import { sendConfirmacionTurno, datosDelLocal } from '@/lib/resend'
 import { getLocal, localDeAccion } from '@/lib/local'
 import { refrescarLocales } from '@/lib/refrescar'
-import { ahoraEnZona } from '@/lib/horarios'
+import { ahoraEnZona, diaDeLaSemana, sumarDias } from '@/lib/horarios'
 import { clienteDelTurno } from '@/lib/turnos-datos'
 import { devolverSena } from '@/lib/cobros'
 import { trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
+import { todasLasFilas } from '@/lib/paginar'
 
 const esId = (v: unknown): v is string =>
   typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
@@ -23,21 +24,41 @@ function formatHora(horaSql: string) {
   return horaSql.slice(0, 5)
 }
 
-// Devuelve 'YYYY-MM-DD' en hora local (evita desfase UTC)
-function localDateISO(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
+// La lista del panel nunca pide "todo": la API de la base corta cualquier pedido en
+// 1000 filas (max_rows) y un local con 50 turnos por día llega a eso en tres semanas.
+// Cuando pasaba, la lista mostraba los 1000 más viejos y los de hoy no aparecían.
+// Ahora cada vista pide un tramo de fechas y, como mucho, TOPE_LISTA turnos.
+const TOPE_LISTA = 500
+// "Recientes y próximos" arranca 14 días atrás: alcanza para marcar quién vino.
+const DIAS_RECIENTES = 14
+
+export type FiltroFechaTurnos = 'hoy' | 'semana' | 'todos'
 
 export async function adminGetTurnos(slug: string, filters?: {
   estado?: string
-  fechaFiltro?: 'hoy' | 'semana' | 'todos'
+  fechaFiltro?: FiltroFechaTurnos
+  /** Solo con "todos": desde qué fecha (AAAA-MM-DD). Sin esto, 14 días atrás. */
+  desde?: string
 }) {
   const local = await localDeAccion(slug)
   await exigirPermiso(local, 'operaPrivado')
   const supabase = await createClient()
+
+  // Las fechas, en la zona del local: con la del servidor (UTC), después de las 21
+  // de Argentina "hoy" ya era mañana.
+  const hoy = ahoraEnZona(local.zonaHoraria).fecha
+  let desde: string
+  let hasta: string | null = null
+  if (filters?.fechaFiltro === 'hoy') {
+    desde = hoy
+    hasta = hoy
+  } else if (filters?.fechaFiltro === 'semana') {
+    const dia = diaDeLaSemana(hoy)
+    desde = sumarDias(hoy, -(dia === 0 ? 6 : dia - 1))
+    hasta = sumarDias(desde, 6)
+  } else {
+    desde = filters?.desde && /^\d{4}-\d{2}-\d{2}$/.test(filters.desde) ? filters.desde : sumarDias(hoy, -DIAS_RECIENTES)
+  }
 
   let query = supabase
     .from('turnos')
@@ -66,36 +87,34 @@ export async function adminGetTurnos(slug: string, filters?: {
       servicios ( nombre, duracion_minutos, precio )
     `)
     .eq('local_id', local.id)
+    .gte('fecha', desde)
 
+  if (hasta) query = query.lte('fecha', hasta)
   if (filters?.estado && filters.estado !== 'todos') {
     query = query.eq('estado', filters.estado)
   }
 
-  if (filters?.fechaFiltro === 'hoy') {
-    query = query.eq('fecha', localDateISO(new Date()))
-  } else if (filters?.fechaFiltro === 'semana') {
-    const today = new Date()
-    const day = today.getDay()
-    const lunes = new Date(today)
-    lunes.setDate(today.getDate() - (day === 0 ? 6 : day - 1))
-    const domingo = new Date(lunes)
-    domingo.setDate(lunes.getDate() + 6)
-    query = query.gte('fecha', localDateISO(lunes))
-    query = query.lte('fecha', localDateISO(domingo))
-  }
-
-  query = query.order('fecha', { ascending: true }).order('hora', { ascending: true })
+  // Uno más que el tope, para saber si quedaron turnos afuera.
+  query = query.order('fecha', { ascending: true }).order('hora', { ascending: true }).limit(TOPE_LISTA + 1)
 
   const { data, error } = await query
 
   if (error) throw new Error(error.message)
 
-  return data?.map((t) => ({
-    ...t,
-    profiles: Array.isArray(t.profiles) ? t.profiles[0] ?? null : t.profiles,
-    barberos: Array.isArray(t.barberos) ? t.barberos[0] ?? null : t.barberos,
-    servicios: Array.isArray(t.servicios) ? t.servicios[0] ?? null : t.servicios,
-  })) ?? []
+  const filas = data ?? []
+  return {
+    turnos: filas.slice(0, TOPE_LISTA).map((t) => ({
+      ...t,
+      profiles: Array.isArray(t.profiles) ? t.profiles[0] ?? null : t.profiles,
+      barberos: Array.isArray(t.barberos) ? t.barberos[0] ?? null : t.barberos,
+      servicios: Array.isArray(t.servicios) ? t.servicios[0] ?? null : t.servicios,
+    })),
+    /** Desde qué fecha vino la lista (en "todos", para ofrecer ver los anteriores). */
+    desde,
+    /** Había más turnos de los que entran: la lista se cortó en `tope`. */
+    cortada: filas.length > TOPE_LISTA,
+    tope: TOPE_LISTA,
+  }
 }
 
 /**
@@ -428,14 +447,16 @@ export async function adminGetClientes(slug: string) {
   await exigirPermiso(local, 'operaPrivado')
   const supabase = await createClient()
 
-  const { data, error } = await supabase
+  // Todos, de a tramos: pasados los 1000 clientes, la base cortaba la lista sin avisar.
+  const data = await todasLasFilas((desde, hasta) => supabase
     .from('membresias')
-    .select('profiles ( id, nombre, apellido, email )')
+    .select('id, profiles ( id, nombre, apellido, email )')
     .eq('local_id', local.id)
     .eq('rol', 'cliente')
+    .order('id')
+    .range(desde, hasta))
 
-  if (error) throw new Error(error.message)
-  return (data ?? [])
+  return data
     .map((m) => (Array.isArray(m.profiles) ? m.profiles[0] : m.profiles) as { id: string; nombre: string; apellido: string; email: string } | null)
     .filter((p): p is { id: string; nombre: string; apellido: string; email: string } => !!p)
     .sort((a, b) => (a.apellido || '').localeCompare(b.apellido || ''))

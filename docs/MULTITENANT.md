@@ -1938,3 +1938,38 @@ Plan aprobado por Nico el 11/11, con sus correcciones y las decisiones D1 a D6 d
 - **Para las pruebas, pendiente:** el control "sin scroll de costado" (`scrollWidth <=
   innerWidth`) no ve lo que se corta, porque el sitio tiene `overflow-x: clip`. La caja pasó así.
   Lo que sí lo ve: que la foto de página entera mida más que la pantalla.
+
+---
+
+### La escala: lo que se rompía con volumen (03/12/2026)
+
+Análisis de "¿qué se cae con 10, 50 o 100 locales?". Rama `escala/retoque` (sale de
+`pase/retoque-2`). Pase: [`PASE-ESCALA.md`](./PASE-ESCALA.md).
+
+- **La premisa, comprobada:** la API (PostgREST) corta cada pedido en `max_rows` = 1000 y no da
+  error. Pedir los 1504 turnos de un local de una vez trae 1000 (`probar-escala`, control 1).
+- **Lo que pedía "todo" y se cortaba:**
+  - `adminGetTurnos` con "Todas las fechas" (lo que abre de entrada), del más viejo al más nuevo:
+    pasadas las 1000 filas, los de hoy no aparecían. Ahora: "Recientes y próximos" (desde hace 14
+    días, con "Ver un mes más atrás"), tope de 500 con aviso, y "Hoy"/"Esta semana" en la zona del
+    local (antes, la del servidor: después de las 21, "Hoy" era mañana).
+  - `getMisTurnos` (Mi agenda del barbero): traía también los pasados. Ahora, de hoy en adelante.
+  - La caja: el balance acumulado y los 6 meses se sumaban en el navegador con todas las filas.
+    Ahora los suma la base (`resumen_de_caja`, 0023, misma regla que la tabla: quien administra y
+    si el plan trae la caja) y viajan solo los movimientos del mes.
+  - Exportar, `adminGetClientes` y `getClientesLista`: de a 1000 con `todasLasFilas`
+    (`src/lib/paginar.ts`), con un orden que termina en el id.
+- **Índices (0023):** `turnos (local_id, fecha, hora)`, `turnos (cliente_id, local_id)`,
+  `turnos (barbero_id, fecha)`, `transacciones (local_id, fecha)`, `pedidos (user_id)`. El de
+  cliente lo necesita `puede_ver_persona`, que se evalúa por cada persona de una lista.
+- **Lo que se miró y está bien:** reportes (ya sumaba la base), el inicio del panel (cuentas con
+  `count`), horarios libres (índice parcial `turnos_no_overlap_idx`), el límite por conexión en
+  memoria (un solo proceso en Hostinger), las páginas (dinámicas, sin caché que se llene).
+- **Pruebas:** `probar-escala.mjs` (nueva, en `npm run probar`); `probar-matriz` suma la función.
+- **Resultado:** tipos, lint (0 errores) y build en verde. `npm run probar`: **18 pruebas, 863
+  controles, todo en verde** (con `probar-cobros` contra el Mercado Pago de mentira).
+- **Capturas** (turnos, "un mes más atrás", el aviso del tope con 520 turnos, la caja y Mi agenda;
+  6 anchos de 320 a 1920, Chromium y WebKit): 60, ninguna con algo que se salga. Encontraron una
+  cosa vieja: en WebKit los desplegables salían con fondo claro y letra blanca (no se leían).
+  Arreglo: `select { color-scheme: dark }` en `globals.css` (todos van sobre fondo oscuro).
+  Confirmarlo en un iPhone en el pase.

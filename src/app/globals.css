@@ -70,6 +70,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Los desplegables van todos sobre fondo oscuro. Sin esto, WebKit los dibuja con su
+   fondo claro y la letra blanca de la página: no se leían (capturas del 03/12). */
+select {
+  color-scheme: dark;
+}
+
 /* ── Tipografía display de marca ─────────────────────────────────── */
 .font-display {
   font-family: var(--font-display), "Bevan", Georgia, serif;

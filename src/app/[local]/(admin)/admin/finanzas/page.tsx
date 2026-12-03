@@ -1,12 +1,13 @@
 'use client'
 
-import React, { useState, useTransition, useCallback, useEffect, useMemo } from 'react'
+import React, { useState, useTransition, useCallback, useEffect, useMemo, useRef } from 'react'
 import { useLocal } from '@/components/local/LocalProvider'
 import {
-  adminGetTransacciones,
+  adminGetCaja,
   adminCrearTransaccion,
   adminActualizarTransaccion,
   adminEliminarTransaccion,
+  type ResumenDeCaja,
 } from '@/app/actions/finanzas'
 import { FinanzasCharts } from '@/components/admin/FinanzasCharts'
 import { Spinner } from '@/components/ui/Spinner'
@@ -121,7 +122,9 @@ function KpiCard({ label, valor, signo, color }: {
 export default function AdminFinanzasPage() {
   // El local del panel (el de la dirección): todo lo que se lee o se crea es de él.
   const local = useLocal()
+  // Los movimientos del mes que se mira (no la historia entera: ver adminGetCaja).
   const [transacciones, setTransacciones]     = useState<Transaccion[]>([])
+  const [resumen, setResumen]                 = useState<ResumenDeCaja>({ acumulado: 0, porMes: [] })
   const [loading, setLoading]                 = useState(true)
   const [isPending, startTransition]          = useTransition()
   const [tab, setTab]                         = useState<Tab>('dashboard')
@@ -137,14 +140,20 @@ export default function AdminFinanzasPage() {
 
   // ── Carga ──────────────────────────────────────────────────────────────────
 
+  const mesPedido = `${mesActual.year}-${String(mesActual.month + 1).padStart(2, '0')}`
+  // El último mes pedido: si se cambia de mes rápido, una respuesta vieja no pisa a la nueva.
+  const ultimoPedido = useRef('')
   const loadTransacciones = useCallback(async () => {
+    ultimoPedido.current = mesPedido
     setLoading(true)
     try {
-      const data = await adminGetTransacciones(local.slug)
-      setTransacciones(data as Transaccion[])
+      const caja = await adminGetCaja(local.slug, mesPedido)
+      if (ultimoPedido.current !== mesPedido) return
+      setTransacciones(caja.movimientos)
+      setResumen(caja.resumen)
     } catch (e) { console.error(e) }
-    finally { setLoading(false) }
-  }, [local.slug])
+    finally { if (ultimoPedido.current === mesPedido) setLoading(false) }
+  }, [local.slug, mesPedido])
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => { loadTransacciones() }, [loadTransacciones])
@@ -152,6 +161,8 @@ export default function AdminFinanzasPage() {
 
   // ── Filtros y KPIs ────────────────────────────────────────────────────────
 
+  // Ya vienen solo las del mes; el filtro queda por si la respuesta llega tarde
+  // (se cambió de mes mientras cargaba).
   const transaccionesMes = useMemo(() =>
     transacciones.filter(t => {
       const f = parseFechaLocal(t.fecha)
@@ -168,9 +179,8 @@ export default function AdminFinanzasPage() {
   const kpis = useMemo(() => {
     const ing = transaccionesMes.filter(t => t.tipo === 'ingreso').reduce((a, t) => a + t.monto, 0)
     const egr = transaccionesMes.filter(t => t.tipo === 'egreso').reduce((a, t) => a + t.monto, 0)
-    const tot = transacciones.reduce((a, t) => t.tipo === 'ingreso' ? a + t.monto : a - t.monto, 0)
-    return { ingresos: ing, egresos: egr, balance: ing - egr, total: tot }
-  }, [transaccionesMes, transacciones])
+    return { ingresos: ing, egresos: egr, balance: ing - egr, total: resumen.acumulado }
+  }, [transaccionesMes, resumen])
 
   // ── Datos para gráficos ───────────────────────────────────────────────────
 
@@ -182,14 +192,11 @@ export default function AdminFinanzasPage() {
       const d     = new Date(ahora.getFullYear(), ahora.getMonth() - (5 - i), 1)
       const year  = d.getFullYear()
       const month = d.getMonth()
-      const tx    = transacciones.filter(t => {
-        const [y, m] = t.fecha.split('-').map(Number)
-        return y === year && m - 1 === month
-      })
+      const delMes = resumen.porMes.find((x) => x.mes === `${year}-${String(month + 1).padStart(2, '0')}`)
       return {
         mes:      MES_NOMBRES[month].slice(0, 3),
-        ingresos: tx.filter(t => t.tipo === 'ingreso').reduce((a, t) => a + t.monto, 0),
-        egresos:  tx.filter(t => t.tipo === 'egreso').reduce((a, t) => a + t.monto, 0),
+        ingresos: delMes?.ingresos ?? 0,
+        egresos:  delMes?.egresos ?? 0,
       }
     })
 
@@ -217,7 +224,7 @@ export default function AdminFinanzasPage() {
       .sort((a, b) => b.value - a.value)
 
     return { ultimos6Meses, categoriaEgresos, origenIngresos }
-  }, [transacciones, transaccionesMes])
+  }, [resumen, transaccionesMes])
 
   // ── Navegación de mes ─────────────────────────────────────────────────────
 

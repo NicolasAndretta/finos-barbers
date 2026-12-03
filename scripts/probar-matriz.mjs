@@ -136,6 +136,8 @@ const FUNCIONES_REVISADAS = {
   'cobrar_saldo_turno(p_turno uuid, p_cobrado boolean)': 'solo quien opera el local del turno',
   'confirmar_sena_manual(p_turno uuid)': 'solo quien opera el local del turno',
   'marcar_sena_devuelta(p_turno uuid)': 'solo quien opera el local del turno, y solo una seña a devolver',
+  // Las cuentas de la caja (0023). Lo prueba probar-escala.mjs.
+  'resumen_de_caja(p_local uuid, p_desde date)': 'solo quien administra el local; si el plan no trae la caja, todo en cero: solo sumas',
   'handle_new_user()': 'función de un disparador: Postgres no deja llamarla desde afuera',
   'rls_auto_enable()': 'función de un disparador de eventos de producción: no se puede llamar desde afuera',
 }
