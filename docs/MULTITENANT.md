@@ -1973,3 +1973,28 @@ Análisis de "¿qué se cae con 10, 50 o 100 locales?". Rama `escala/retoque` (s
   cosa vieja: en WebKit los desplegables salían con fondo claro y letra blanca (no se leían).
   Arreglo: `select { color-scheme: dark }` en `globals.css` (todos van sobre fondo oscuro).
   Confirmarlo en un iPhone en el pase.
+
+### Turnos sin cuenta desde el panel (03/12/2026)
+
+En una barbería casi todos los turnos entran por WhatsApp o en el mostrador, y "Nueva reserva"
+solo dejaba elegir clientes con cuenta. Rama `retoque/turno-sin-cuenta-panel` (sale de
+`escala/retoque`). Pase: [`PASE-TURNO-SIN-CUENTA.md`](./PASE-TURNO-SIN-CUENTA.md).
+
+- **Migración 0024:** la regla `turnos_cliente_identificado` pasa a pedir nombre y WhatsApp (el
+  mail, no) para un turno sin cuenta. Desde la web el mail sigue siendo obligatorio: lo exige
+  `reservar_turno` (0020), la única puerta del público.
+- **`adminCrearTurno`:** el cliente con cuenta pasa a ser opcional; sin cuenta valida nombre
+  (2 a 80), WhatsApp (8 a 15 números) y el mail si viene. Le arma su link propio (como la reserva
+  pública: el token viaja, en la base queda la huella) y lo devuelve. El mail sale solo si hay mail.
+- **El modal:** arranca en "Sin cuenta" (nombre, WhatsApp, mail opcional) con "Con cuenta" al
+  lado. Al confirmar uno sin cuenta, se queda abierto con el link, "Mandárselo por WhatsApp" (con
+  el mensaje armado) y "Copiar el link".
+- **Arreglo de paso (venía de Retoque 2):** los botones de WhatsApp armaban `wa.me/1123456789`,
+  que WhatsApp lee como un número de otro país. `whatsappInternacional` (`turnos-datos.ts`) lo
+  pasa a `5491123456789` (también `54…` sin el 9 y `0…`). Lo usan la lista de turnos y el modal.
+- **Prueba:** `probar-turno-a-mano.mjs` (nueva, en `npm run probar`): la regla de la base, el
+  recorrido en el celu sin mail, el link, el WhatsApp con 549, con cuenta sigue andando, y el modal
+  de 320 a 1920.
+- **Resultado:** tipos, lint y build en verde. `npm run probar`: **19 pruebas, 879 controles, todo
+  en verde**. Capturas del modal (cliente, resumen, link y la lista; 6 anchos, Chromium y
+  WebKit): 40, ninguna con algo que se salga.

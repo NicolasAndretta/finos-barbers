@@ -40,10 +40,28 @@ export function clienteDelTurno(t: {
   }
 }
 
-/** "5491123456789" → link de WhatsApp a ese número. Vacío si no hay número. */
+/**
+ * El número como lo pide WhatsApp: internacional, solo números. La reserva pide el
+ * WhatsApp "con código de área" (11 2345-6789) y así se guarda; wa.me/1123456789
+ * abría un chat con un número de otro país. Los locales son de Argentina:
+ *   1123456789 (10)     → 5491123456789   (le falta el 54 y el 9 de los celulares)
+ *   541123456789 (12)   → 5491123456789   (le falta el 9)
+ *   01123456789 (0 + 10) → 5491123456789  (el 0 de las llamadas de larga distancia)
+ * Lo demás queda como está.
+ */
+export function whatsappInternacional(telefono: string): string {
+  let n = (telefono ?? '').replace(/\D/g, '').replace(/^00/, '')
+  if (n.length === 11 && n.startsWith('0')) n = n.slice(1)
+  if (n.length === 10) return `549${n}`
+  if (n.length === 12 && n.startsWith('54') && !n.startsWith('549')) return `549${n.slice(2)}`
+  return n
+}
+
+/** "11 2345-6789" → link de WhatsApp a ese número. Vacío si no hay número. */
 export function whatsappDe(telefono: string, mensaje = ''): string {
-  if (!telefono) return ''
-  return `https://wa.me/${telefono}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ''}`
+  const numero = whatsappInternacional(telefono)
+  if (!numero) return ''
+  return `https://wa.me/${numero}${mensaje ? `?text=${encodeURIComponent(mensaje)}` : ''}`
 }
 
 /** Minutos desde una fecha fija, para comparar un día y una hora "del calendario" (sin zona). */

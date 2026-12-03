@@ -8,7 +8,8 @@ import { refrescarLocales } from '@/lib/refrescar'
 import { ahoraEnZona, diaDeLaSemana, sumarDias } from '@/lib/horarios'
 import { clienteDelTurno } from '@/lib/turnos-datos'
 import { devolverSena } from '@/lib/cobros'
-import { trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
+import { createHash } from 'node:crypto'
+import { linkDelTurno, nuevoToken, trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
 import { todasLasFilas } from '@/lib/paginar'
 
 const esId = (v: unknown): v is string =>
@@ -466,38 +467,63 @@ export async function adminCrearTurno(formData: FormData) {
   const local = await localDeAccion(formData.get('local'))
   await exigirPermiso(local, 'operaPrivado')
 
-  const cliente_id = formData.get('cliente_id') as string
+  const cliente_id = (formData.get('cliente_id') as string | null) || ''
   const barbero_id = formData.get('barbero_id') as string
   const servicio_id = formData.get('servicio_id') as string
   const fecha = formData.get('fecha') as string
   const hora = formData.get('hora') as string
 
-  if (!cliente_id || !barbero_id || !servicio_id || !fecha || !hora) {
+  if (!barbero_id || !servicio_id || !fecha || !hora) {
     return { error: 'Faltan datos para crear el turno' }
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{2}:\d{2}$/.test(hora)) return { error: 'Revisá la fecha y la hora.' }
+
+  // Sin cuenta (0024): quien pidió el turno por WhatsApp o en el mostrador. Alcanza con
+  // nombre y WhatsApp; el mail, si lo dejó, para mandarle la confirmación.
+  let sinCuenta: { nombre: string; telefono: string; email: string | null } | null = null
+  if (!cliente_id) {
+    const nombre = String(formData.get('cliente_nombre') ?? '').replace(/\s+/g, ' ').trim()
+    const telefono = String(formData.get('cliente_telefono') ?? '').replace(/\D/g, '')
+    const email = String(formData.get('cliente_email') ?? '').trim().toLowerCase()
+    if (nombre.length < 2 || nombre.length > 80) return { error: 'Poné el nombre de quien pidió el turno.' }
+    if (telefono.length < 8 || telefono.length > 15) return { error: 'Revisá el WhatsApp: con código de área, solo números.' }
+    if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return { error: 'Revisá el mail: no parece una dirección válida.' }
+    sinCuenta = { nombre, telefono, email: email || null }
+  } else if (!esId(cliente_id)) {
+    return { error: 'Ese cliente no existe.' }
   }
 
   const supabase = await createClient()
 
   const [{ data: cliente }, { data: barbero }, { data: servicio }] = await Promise.all([
-    supabase.from('profiles').select('nombre, apellido, email').eq('id', cliente_id).single(),
+    cliente_id
+      ? supabase.from('profiles').select('nombre, apellido, email').eq('id', cliente_id).single()
+      : Promise.resolve({ data: null }),
     supabase.from('barberos').select('nombre, apellido').eq('id', barbero_id).eq('local_id', local.id).single(),
     supabase.from('servicios').select('nombre, precio').eq('id', servicio_id).eq('local_id', local.id).single(),
   ])
   if (!barbero || !servicio) return { error: 'Ese servicio o ese profesional no son de este local.' }
+  if (cliente_id && !cliente) return { error: 'Ese cliente no existe.' }
+
+  // El link propio del turno (como en las reservas sin cuenta, 0020): en la base queda su
+  // huella. Es lo que el local le manda por WhatsApp para que vea o cancele el turno.
+  const token = sinCuenta ? nuevoToken() : null
 
   const { data, error } = await supabase
     .from('turnos')
     .insert({
       local_id: local.id,
-      cliente_id,
+      cliente_id: cliente_id || null,
       barbero_id,
       servicio_id,
       fecha,
       hora: `${hora}:00`,
       estado: 'confirmado',
       // Los datos del cliente quedan en el turno, como en los que se reservan solos (0020).
-      cliente_nombre: cliente ? [cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || null : null,
-      cliente_email: cliente?.email ?? null,
+      cliente_nombre: sinCuenta?.nombre ?? (cliente ? [cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || null : null),
+      cliente_telefono: sinCuenta?.telefono ?? null,
+      cliente_email: sinCuenta ? sinCuenta.email : cliente?.email ?? null,
+      link_huella: token ? createHash('sha256').update(token).digest('hex') : null,
       cancelacion_horas: local.cancelacionHoras,
     })
     .select()
@@ -507,28 +533,34 @@ export async function adminCrearTurno(formData: FormData) {
     if (error.message.includes('turnos_no_overlap_idx')) {
       return { error: 'El horario seleccionado ya no está disponible. Elegí otro.' }
     }
+    if (error.message.includes('turnos_cliente_identificado')) {
+      // La base todavía pide el mail: falta la migración 0024.
+      console.error('[admin] Turno sin cuenta rechazado por la base: falta la migración 0024.')
+      return { error: 'Por ahora, para un turno sin cuenta hace falta también el mail.' }
+    }
     return { error: error.message }
   }
 
-  if (cliente && barbero && servicio) {
+  const link = token ? linkDelTurno(local.slug, token) : null
+  const emailCliente = sinCuenta ? sinCuenta.email : cliente?.email ?? null
+  if (emailCliente) {
     const [year, month, day] = fecha.split('-')
-    const fechaLegible = `${day}/${month}/${year}`
-
     await sendConfirmacionTurno({
       ...datosDelLocal(local),
-      nombreCliente: `${cliente.nombre} ${cliente.apellido}`,
-      emailCliente: cliente.email,
+      nombreCliente: sinCuenta?.nombre ?? `${cliente?.nombre ?? ''} ${cliente?.apellido ?? ''}`.trim(),
+      emailCliente,
       nombreBarbero: `${barbero.nombre} ${barbero.apellido}`,
       servicio: servicio.nombre,
-      fecha: fechaLegible,
+      fecha: `${day}/${month}/${year}`,
       hora,
       cancelacionHoras: local.cancelacionHoras,
+      ...(link ? { link } : {}),
     })
   }
 
   // Sin caja (0021): el turno no es plata cobrada. Entra con "Cobrado".
   refrescarLocales()
-  return { success: true, turnoId: data.id }
+  return { success: true, turnoId: data.id, link, mail: Boolean(emailCliente) }
 }
 
 export async function adminGetStats(slug: string) {
