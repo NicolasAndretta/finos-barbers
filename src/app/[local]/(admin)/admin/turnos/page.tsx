@@ -134,7 +134,8 @@ export default function AdminTurnosPage() {
 
   return (
     <>
-      <div className="w-full">
+      {/* Con turnos elegidos, lugar abajo para que la barra no tape el último. */}
+      <div className={`w-full ${seleccion.size > 0 ? 'pb-40 sm:pb-24' : ''}`}>
         {/* Header */}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
           <div>
@@ -242,9 +243,11 @@ export default function AdminTurnosPage() {
           </section>
         )}
 
-        {/* Los seleccionados, para marcar varios juntos */}
+        {/* Los seleccionados, para marcar varios juntos. Fija abajo de la pantalla: pegada
+            arriba quedaba debajo del encabezado del panel (sticky, z-40) y no se veía al bajar
+            hasta los turnos elegidos (capturas del 02/12). */}
         {seleccion.size > 0 && (
-          <div className="sticky top-2 z-20 mb-4 rounded-xl border border-amber-500/30 bg-zinc-950/95 backdrop-blur px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 mx-auto max-w-3xl rounded-xl border border-amber-500/30 bg-zinc-950/95 backdrop-blur shadow-2xl shadow-black/60 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <p className="text-sm text-white font-semibold">
               {seleccion.size === 1 ? '1 turno seleccionado' : `${seleccion.size} turnos seleccionados`}
             </p>

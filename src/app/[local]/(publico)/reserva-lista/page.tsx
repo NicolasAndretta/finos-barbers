@@ -15,7 +15,6 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getLocal } from '@/lib/local'
 import { verificarPago } from '@/lib/cobros'
-import { refrescarLocales } from '@/lib/refrescar'
 import { UltimoTurno } from './UltimoTurno'
 
 export const dynamic = 'force-dynamic'
@@ -45,7 +44,6 @@ export default async function ReservaListaPage({ params, searchParams }: Props) 
       else if (resultado === 'rechazado') pago = 'rechazada'
       else if (resultado === 'pendiente' || resultado === 'reintentar') pago = 'confirmando'
     }
-    if (resultado === 'confirmado') refrescarLocales()
   }
 
   return (

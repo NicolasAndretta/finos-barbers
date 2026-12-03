@@ -210,18 +210,30 @@ try {
     anotar(false, 'preparar un turno de prueba', 'faltan barberos o servicios: corré antes node scripts/preparar-desarrollo.mjs')
   } else {
     const base = { cliente_id: uid, barbero_id: barbero.id, servicio_id: servicio.id, fecha: '2031-01-15', local_id: ROBLE }
-    // Lo mismo que manda la app (src/app/actions/reservas.ts): tiene que andar.
-    const normal = await cliente('POST', tabla('turnos'), {
-      ...base, hora: '10:00:00', estado: 'pendiente', metodo_pago: 'transferencia', sena_monto: 1000, sena_estado: 'pendiente',
+    // Desde la 0022 el cliente ya no reserva escribiendo en la tabla: reserva el
+    // servidor de la app, con reservar_turno (0020), a nombre de su cuenta.
+    const directo = await cliente('POST', tabla('turnos'), {
+      ...base, hora: '09:00:00', estado: 'pendiente', metodo_pago: 'transferencia', sena_monto: 1000, sena_estado: 'pendiente',
     })
-    anotar(filas(normal) === 1, 'reserva normal, como la hace la app', normal.ok ? '' : `respuesta ${normal.estado}`)
-    if (filas(normal) === 1) {
-      const id = normal.datos[0].id
-      anotar(normal.datos[0].local_id === ROBLE, 'el turno queda anotado en su local')
-      await cliente('PATCH', tabla('turnos', `?id=eq.${id}`), { estado: 'cancelado' })
+    anotar(filas(directo) === 0, 'no reserva escribiendo directo en la tabla (0022)')
+    const normal = await servidor('POST', '/rest/v1/rpc/reservar_turno', {
+      p_local: ROBLE, p_barbero: barbero.id, p_servicio: servicio.id, p_fecha: '2031-01-15', p_hora: '10:00:00', p_metodo: 'transferencia',
+      p_cliente: uid, p_nombre: 'Cliente Seguridad', p_telefono: '5491100000066', p_email: `seguridad.${Date.now()}@example.com`,
+      p_token: `seguridad-${Date.now()}`.padEnd(43, 'x'),
+    })
+    anotar(normal.ok && normal.datos?.id, 'reserva normal, como la hace la app (reservar_turno, con la llave del servidor)', normal.ok ? '' : `respuesta ${normal.estado}`)
+    if (normal.ok && normal.datos?.id) {
+      const id = normal.datos.id
+      const t0 = (await servidor('GET', tabla('turnos', `?id=eq.${id}&select=local_id,cliente_id`))).datos?.[0]
+      anotar(t0?.local_id === ROBLE && t0?.cliente_id === uid, 'el turno queda anotado en su local, a su nombre')
+      const porTabla = await cliente('PATCH', tabla('turnos', `?id=eq.${id}`), { estado: 'cancelado' })
+      anotar(filas(porTabla) === 0, 'no cancela escribiendo en la tabla (0022)')
+      const r = await cliente('POST', '/rest/v1/rpc/cancelar_turno_propio', { p_turno: id })
       const t = (await servidor('GET', tabla('turnos', `?id=eq.${id}&select=estado`))).datos?.[0]
-      anotar(t?.estado === 'cancelado', 'puede cancelar su turno')
+      anotar(r.ok && t?.estado === 'cancelado', 'puede cancelar su turno, con cancelar_turno_propio')
     }
+    const llamaReservar = await cliente('POST', '/rest/v1/rpc/reservar_turno', { p_local: ROBLE })
+    anotar(!llamaReservar.ok, 'no puede llamar a reservar_turno (solo el servidor, que pone el tope por conexión)')
     const intentos = [
       ['un turno ya confirmado', { hora: '11:00:00', estado: 'confirmado' }],
       ['un turno con la seña ya "pagada"', { hora: '12:00:00', estado: 'pendiente', sena_estado: 'pagada', sena_monto: 1000 }],

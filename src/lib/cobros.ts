@@ -291,20 +291,32 @@ export async function devolverSena(localId: string, turnoId: string): Promise<Re
     return 'fallo'
   }
 
+  // Después de consultar el pago, lo que vale es cómo quedó la seña en la base.
+  // La respuesta de verificarPago no alcanza: "ya_estaba" puede querer decir
+  // "la seña ya estaba anotada", no "ya está devuelta".
+  const quedoDevuelta = async (pagoId: string) => {
+    await verificarPago(localId, pagoId)
+    const { data } = await servidor
+      .from('turnos')
+      .select('sena_estado')
+      .eq('id', turnoId)
+      .eq('local_id', localId)
+      .maybeSingle()
+    return data?.sena_estado === 'devuelta'
+  }
+
   try {
     await reembolsarPago(cuenta.token, turno.mp_payment_id, `devolucion-turno-${turnoId}`)
   } catch (err) {
     console.error(`[cobros] Mercado Pago no devolvió la seña del turno ${turnoId}:`, err instanceof Error ? err.message : err)
     // Puede que ya estuviera devuelta (por ejemplo, el local la devolvió desde
     // su Mercado Pago): se consulta el pago antes de dar por fallada la devolución.
-    const ahora = await verificarPago(localId, turno.mp_payment_id)
-    if (ahora.resultado === 'devuelto' || ahora.resultado === 'ya_estaba') return 'devuelta'
+    if (await quedoDevuelta(turno.mp_payment_id)) return 'devuelta'
     await anotar(motivoDelFallo(err))
     return 'fallo'
   }
 
-  const verificado = await verificarPago(localId, turno.mp_payment_id)
-  if (verificado.resultado === 'devuelto' || verificado.resultado === 'ya_estaba') return 'devuelta'
+  if (await quedoDevuelta(turno.mp_payment_id)) return 'devuelta'
   await anotar('Mercado Pago aceptó la devolución y la está procesando. Se marca devuelta sola cuando la confirme.')
   return 'en_curso'
 }

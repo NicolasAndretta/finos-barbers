@@ -1907,3 +1907,34 @@ Plan aprobado por Nico el 11/11, con sus correcciones y las decisiones D1 a D6 d
 - **Pruebas nuevas:** `probar-solicitudes.mjs` y `probar-sin-cuenta.mjs`; `probar-cobros.mjs` suma
   la sección 5b, de las devoluciones. Se adaptaron `probar-reservas`, `-locales`, `-plataforma`,
   `-aislamiento`, `-planes`, `-producto`, `-matriz` y los dos `verificar-*`.
+
+#### La tanda final (02/12/2026)
+
+- **Lo que se cerró del 17/11:** `cobros.ts` (el motivo de una devolución rechazada se ve), la `0021`
+  sin vínculo en `completado_por` ni en `devolucion_hecha_por`, `reserva-lista` y Next 16.4.6.
+- **La base local:** se volvieron a correr la `0021` (la del archivo de hoy) y la `0022`. Quedan sin
+  esos dos vínculos y sin las dos reglas viejas.
+- **Primera tanda, con eso:** `npm run probar`, 17 pruebas, 844 controles, todo en verde (con
+  `probar-cobros` contra el Mercado Pago de mentira).
+- **Las capturas** (reservar sin cuenta, el turno reservado, cancelar con el link, "Vino" / "No
+  vino", la caja y `/plataforma/solicitudes`; 6 anchos de 320 a 1920, Chromium y WebKit) encontraron
+  tres cosas, arregladas:
+  1. **La barra "Marcar que vinieron" no se veía.** Era `sticky top-2` y el encabezado del panel es
+     `sticky top-0 z-40`: al bajar hasta los turnos elegidos quedaba tapada, en los 12 casos. Ahora
+     va fija abajo de la pantalla, con lugar al final de la lista. `probar-sin-cuenta` suma el
+     control.
+  2. **La caja en el celu:** las 4 tarjetas de montos iban de a dos y a 320 px se cortaban (la
+     página medía 352 px). Ahora van de a una hasta 640 px; de 1024 a 1279, un punto más chicas, y
+     si un monto no entra, baja de renglón. Probado con $1.273.000,00.
+  3. **`/plataforma`:** el `catch` de los pedidos de baja se tragaba la señal de Next de que la
+     página usa cookies; el build lo anotaba como error. Ahora pasa con `unstable_rethrow`.
+- **Después de los arreglos:** tipos y build en verde, lint con 0 errores (las 6 advertencias
+  viejas), y `npm run probar` de nuevo: **17 pruebas, 845 controles, todo en verde.** Capturas:
+  108, ninguna con scroll de costado ni con nada cortado.
+- **Lo que no es de la app:**
+  - **WebKit de Windows** muestra la Montserrat en su grosor más fino (no aplica los grosores de
+    una fuente variable). Safari en Mac y en iPhone sí: se confirma en un iPhone (el pase, §4).
+  - En las **fotos de página entera de Chromium**, el encabezado fijo sale a mitad de página.
+- **Para las pruebas, pendiente:** el control "sin scroll de costado" (`scrollWidth <=
+  innerWidth`) no ve lo que se corta, porque el sitio tiene `overflow-x: clip`. La caja pasó así.
+  Lo que sí lo ve: que la foto de página entera mida más que la pantalla.
