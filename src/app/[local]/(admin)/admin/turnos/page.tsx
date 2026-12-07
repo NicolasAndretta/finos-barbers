@@ -50,6 +50,7 @@ const COLOR_SENA: Record<string, string> = {
   devuelta: 'bg-zinc-500/10 text-zinc-300 border-zinc-500/20',
   a_devolver: 'bg-red-500/10 text-red-400 border-red-500/20',
   pendiente: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+  no_se_pago: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
 }
 
 const boton = 'flex-1 sm:flex-none text-xs font-bold px-4 py-2 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50'
@@ -314,7 +315,11 @@ export default function AdminTurnosPage() {
               const plazo = plazoDelTurno(turno, local.zonaHoraria)
               const activo = turno.estado !== 'cancelado'
               const vino = Boolean(turno.completado_at)
-              const sena = (turno.sena_monto ?? 0) > 0 ? turno.sena_estado : null
+              // Un turno cancelado con la seña sin pagar no tiene nada pendiente:
+              // la seña ya no se va a pagar.
+              const sena = (turno.sena_monto ?? 0) > 0
+                ? (!activo && turno.sena_estado === 'pendiente' ? 'no_se_pago' : turno.sena_estado)
+                : null
               return (
                 <div
                   key={turno.id}
@@ -385,7 +390,7 @@ export default function AdminTurnosPage() {
                             {turno.metodo_pago ? ` · ${METODO_LABEL[turno.metodo_pago] ?? turno.metodo_pago}` : ''}
                           </span>
                           <span className={`px-2 py-0.5 rounded-full font-semibold border ${COLOR_SENA[sena] ?? COLOR_SENA.pendiente}`}>
-                            {ESTADO_SENA[sena] ?? sena}
+                            {sena === 'no_se_pago' ? 'No se pagó' : ESTADO_SENA[sena] ?? sena}
                           </span>
                         </div>
                       )}

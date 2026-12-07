@@ -137,6 +137,19 @@ try {
   await p.getByRole('button', { name: 'Nueva Reserva' }).click()
   await p.getByRole('radio', { name: 'Sin cuenta' }).waitFor({ timeout: 30_000 })
   anotar(await p.getByRole('radio', { name: 'Sin cuenta' }).getAttribute('aria-checked') === 'true', 'el modal arranca en "Sin cuenta"')
+  // 06/12: el encabezado del panel (sticky, z-40) tapaba el título y la ✕ del
+  // modal en el celu: el modal quedaba adentro de un contenedor con z-10.
+  const tapado = await p.evaluate(() => {
+    const dialogo = document.querySelector('[role="dialog"]')
+    const arriba = (el) => {
+      if (!el) return false
+      const r = el.getBoundingClientRect()
+      const enCima = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return r.top >= 0 && !!enCima && dialogo.contains(enCima)
+    }
+    return { titulo: arriba(dialogo.querySelector('#modal-title')), cerrar: arriba(dialogo.querySelector('button[aria-label="Cerrar la ventana"]')) }
+  })
+  anotar(tapado.titulo && tapado.cerrar, 'el título y la ✕ del modal se ven y se tocan (el encabezado del panel no los tapa)', JSON.stringify(tapado))
   const continuar = p.getByRole('button', { name: 'Continuar →' })
   anotar(await continuar.isDisabled(), 'sin nombre ni WhatsApp, "Continuar" está apagado')
   await p.fill('#invitado-nombre', 'Martín Mostrador')

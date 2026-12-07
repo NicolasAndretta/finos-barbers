@@ -1,14 +1,16 @@
 'use client'
 
 /**
- * Los botones de la página del link de un turno: cancelar (dentro del plazo) y
- * dejar la reseña (cuando el local marcó que vino). La base revisa todo igual:
+ * Los botones de la página del link de un turno: pagar la seña que falta,
+ * cancelar (dentro del plazo) y dejar la reseña (cuando el local marcó que
+ * vino). La base revisa todo igual:
  * esto solo arma el pedido y muestra la respuesta.
  */
 
 import React, { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { cancelarPorLink, dejarResenaPorLink } from '@/app/actions/mi-turno'
+import { cancelarPorLink, dejarResenaPorLink, pagarSenaPorLink } from '@/app/actions/mi-turno'
+import { guardarLinkDelTurno } from '@/components/client/LinkDelTurno'
 import { Confirmacion } from '@/components/ui/Confirmacion'
 import { Spinner } from '@/components/ui/Spinner'
 
@@ -71,6 +73,37 @@ export function CancelarTurno({ slug, token, plazo, conSena, whatsappDelLocal }:
           )}
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * Pagar la seña con Mercado Pago desde el link. Antes de salir guarda el link
+ * en este navegador: la vuelta de Mercado Pago (/reserva-lista) no trae datos
+ * en la dirección y lo muestra desde ahí.
+ */
+export function PagarSena({ slug, token, link, monto }: { slug: string; token: string; link: string; monto: string }) {
+  const [error, setError] = useState('')
+  const [pendiente, startTransition] = useTransition()
+
+  const pagar = () => startTransition(async () => {
+    setError('')
+    const r = await pagarSenaPorLink(conToken(slug, token))
+    if (r.error || !r.urlCheckout) {
+      setError(r.error ?? 'No pudimos abrir Mercado Pago. Probá de nuevo en un rato.')
+      return
+    }
+    guardarLinkDelTurno(slug, link)
+    window.location.href = r.urlCheckout
+  })
+
+  return (
+    <div className="flex flex-col gap-2">
+      <button type="button" onClick={pagar} disabled={pendiente}
+        className="self-start text-sm font-bold text-zinc-950 bg-white hover:bg-zinc-200 disabled:opacity-60 px-5 py-2.5 rounded-lg cursor-pointer flex items-center gap-2">
+        {pendiente && <Spinner className="w-4 h-4 text-zinc-950" />}Pagar la seña de {monto} con Mercado Pago
+      </button>
+      {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
     </div>
   )
 }

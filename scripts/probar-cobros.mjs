@@ -21,6 +21,10 @@
  *      una sola vez; si Mercado Pago la rechaza, queda "a devolver" a la vista
  *      del local, que la reintenta; por transferencia, la marca el local. Y la
  *      caja: entra la seña y sale la devolución.
+ *  5c. La seña que falta se paga desde el link (06/12): por Mercado Pago, un
+ *      cobro nuevo que a la vuelta deja el turno confirmado; por transferencia,
+ *      el alias y el WhatsApp del local; sin Mercado Pago, transferencia. Y en
+ *      el panel, un turno cancelado sin pagar dice "No se pagó".
  *   6. Una compra en la tienda de B (sin cuenta): pagada, el stock baja y entra
  *      a la caja; devuelta, el stock vuelve y la salida queda en la caja.
  *   7. Dos compras de la última unidad: el stock nunca queda negativo, y la
@@ -477,6 +481,95 @@ try {
     await p5.context().close()
   }
 
+  // ─── 5c. La seña que falta, desde el link (06/12) ─────────────────────────
+  titulo('5c. La seña que falta se paga desde el link del turno')
+  {
+    // Antes, si el cliente salía de la pantalla de la reserva sin pagar, el link
+    // decía "falta la seña" y no había cómo pagarla.
+    let minutos = 7 * 60
+    const pendienteConLink = async (local, barbero, servicio, metodo) => {
+      const link = nuevoLink()
+      const hora = `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}:00`
+      minutos += 30
+      const id = (await uno(
+        `insert into public.turnos (local_id, barbero_id, servicio_id, fecha, hora, estado, metodo_pago, sena_monto, sena_estado,
+                                     cliente_nombre, cliente_telefono, cliente_email, link_huella, cancelacion_horas)
+         values ($1, $2, $3, $4, $5, 'pendiente', $6, 3000, 'pendiente', 'Invitado Seña', '5491100000098', $7, $8, 2) returning id`,
+        [local, barbero, servicio, lunes, hora, metodo, `sena.${sello}@example.com`, link.huella])).id
+      return { id, token: link.token, url: (slug) => `${APP}/${slug}/mi-turno/${link.token}` }
+    }
+    const BOTON = 'Pagar la seña de $3.000 con Mercado Pago'
+
+    // a. Por Mercado Pago, en B: el botón arma un cobro nuevo y a la vuelta queda confirmado.
+    const t1 = await pendienteConLink(localB, B.barbero, B.servicio, 'mercadopago')
+    const p1 = await nuevaPagina('celu')
+    await p1.goto(t1.url(SLUG_B), { waitUntil: 'networkidle' })
+    const pagina1 = await texto(p1)
+    anotar(pagina1.includes('Falta la seña para confirmarlo') && await p1.getByRole('button', { name: BOTON }).count() === 1,
+      'el link de un turno con la seña pendiente tiene el botón para pagarla')
+    anotar(pagina1.includes('cobros.b.prueba'), 'y el alias, por si prefiere transferir')
+    anotar(await sinScrollDeCostado(p1), 'en el celu, sin scroll de costado')
+    await captura(p1, 'mi-turno-pagar-sena-celu')
+    const cobrosAntes = (await cobrosCreados()).length
+    await p1.getByRole('button', { name: BOTON }).click()
+    await p1.waitForURL((u) => u.href.startsWith(`${MP}/checkout`), { timeout: 30_000 })
+    const nuevos = (await cobrosCreados()).slice(cobrosAntes)
+    const [cobro] = nuevos
+    anotar(nuevos.length === 1 && cobro?.cuenta === 'vendedora-b' && cobro?.referencia === `turno:${t1.id}` && cobro?.total === 3000,
+      'arma UN cobro, con la cuenta de B, por la seña justa y con la referencia del turno', JSON.stringify(nuevos))
+    anotar(cobro?.vuelta === `${APP}/${SLUG_B}/reserva-lista` && !JSON.stringify(cobro).includes(t1.token),
+      'vuelve a /reserva-lista, y el token del link no viaja a Mercado Pago', cobro?.vuelta)
+    anotar(!!(await uno('select mp_preference_id from public.turnos where id = $1', [t1.id]))?.mp_preference_id, 'el turno guarda la referencia del cobro')
+    await p1.getByRole('link', { name: 'Pagar (aprobado)' }).click()
+    await p1.waitForURL((u) => u.pathname === `/${SLUG_B}/reserva-lista`, { timeout: 30_000 })
+    const s1 = await senaDe(t1.id)
+    anotar(s1?.sena_estado === 'pagada' && s1?.estado === 'confirmado', 'pagada: el turno quedó confirmado', JSON.stringify(s1))
+    const linkGuardado = await p1.locator('input[aria-label="El link de tu turno"]').inputValue().catch(() => '')
+    anotar((await texto(p1)).includes('¡Seña pagada! Tu turno quedó confirmado.') && linkGuardado === t1.url(SLUG_B),
+      'a la vuelta ve que se pagó, y su link (guardado antes de salir)', linkGuardado)
+    await p1.goto(t1.url(SLUG_B), { waitUntil: 'networkidle' })
+    anotar(!(await texto(p1)).includes('Falta la seña') && await p1.getByRole('button', { name: /Pagar la seña/ }).count() === 0,
+      'y el link ya no pide la seña')
+    await p1.context().close()
+
+    // b. Por transferencia, en B: el alias y el WhatsApp del local para el comprobante.
+    const t2 = await pendienteConLink(localB, B.barbero, B.servicio, 'transferencia')
+    const p2 = await nuevaPagina('celu')
+    await p2.goto(t2.url(SLUG_B), { waitUntil: 'networkidle' })
+    const pagina2 = await texto(p2)
+    const wa = (await p2.getByRole('link', { name: 'Mandar el comprobante por WhatsApp' }).getAttribute('href').catch(() => '')) || ''
+    anotar(pagina2.includes('Transferí la seña de $3.000 al alias') && pagina2.includes('cobros.b.prueba') && await p2.getByRole('button', { name: /Pagar la seña/ }).count() === 0,
+      'por transferencia: el alias, sin botón de Mercado Pago')
+    anotar(wa.startsWith('https://wa.me/5491100000001?text=') && decodeURIComponent(wa).includes('comprobante de la seña') && !wa.includes(t2.token),
+      'y el WhatsApp del local para el comprobante, sin el link del turno', wa)
+    await captura(p2, 'mi-turno-sena-transferencia-celu')
+    const malos = await anchosConScroll(p2, t2.url(SLUG_B))
+    anotar(malos.length === 0, 'el link con la seña pendiente, en 320, 768, 1024 y 1440, sin scroll de costado', `con scroll en ${malos.join(', ')}`)
+
+    // c. Lo cancela sin haber pagado: el link no pide más la seña, y el panel dice "No se pagó".
+    await p2.setViewportSize(PANTALLA.celu.viewport)
+    await p2.goto(t2.url(SLUG_B), { waitUntil: 'networkidle' })
+    await p2.getByRole('button', { name: 'Cancelar el turno' }).click()
+    await p2.getByRole('button', { name: 'Sí, cancelar' }).click()
+    await p2.getByText('Cancelado', { exact: true }).waitFor({ timeout: 30_000 })
+    anotar(!(await texto(p2)).includes('Falta la seña'), 'cancelado sin pagar: el link ya no pide la seña')
+    await p2.context().close()
+    await pB.goto(`${APP}/${SLUG_B}/admin/turnos`, { waitUntil: 'networkidle' })
+    const fila = pB.locator(`[data-turno="${t2.id}"]`)
+    await fila.waitFor({ timeout: 30_000 })
+    const textoFila = (await fila.innerText()).replace(/\s+/g, ' ')
+    anotar(textoFila.includes('No se pagó') && !textoFila.includes('Seña pendiente'), 'en el panel, ese turno dice "No se pagó" y no "Seña pendiente"', textoFila)
+
+    // d. En C (sin Mercado Pago), aunque al reservar haya elegido Mercado Pago: transferencia.
+    const t3 = await pendienteConLink(localC, C.barbero, C.servicio, 'mercadopago')
+    const p3 = await nuevaPagina('celu')
+    await p3.goto(t3.url(SLUG_C), { waitUntil: 'networkidle' })
+    const pagina3 = await texto(p3)
+    anotar(pagina3.includes('no está cobrando con Mercado Pago ahora') && pagina3.includes('cobros.c.prueba') && await p3.getByRole('button', { name: /Pagar la seña/ }).count() === 0,
+      'en un local sin Mercado Pago: la seña va por transferencia, con su alias')
+    await p3.context().close()
+  }
+
   // ─── 6. La tienda de B, comprando sin cuenta ───────────────────────────────
   titulo('6. Una compra en la tienda de B (sin cuenta, en el celu)')
   {
@@ -583,6 +676,10 @@ try {
     anotar((await texto(p)).includes('la plata te cae directo en tu cuenta'), 'la reserva termina en la pantalla de muestra, que explica cómo sería')
     anotar(await sinScrollDeCostado(p), 'en celu, sin scroll de costado')
     await captura(p, 'demo-reserva-muestra-celu')
+    // El link de ese turno (la seña queda pendiente): tampoco cobra, lo explica (06/12).
+    await p.goto(await p.locator('input[aria-label="El link de tu turno"]').inputValue(), { waitUntil: 'networkidle' })
+    anotar((await texto(p)).includes('Es una muestra: no se cobra nada') && await p.getByRole('button', { name: /Pagar la seña/ }).count() === 0,
+      'y el link del turno de la muestra no ofrece pagar: explica que no se cobra')
     await p.goto(`${APP}/roble/tienda`, { waitUntil: 'networkidle' })
     await p.getByRole('button', { name: 'Agregar' }).first().click()
     await p.goto(`${APP}/roble/checkout`, { waitUntil: 'networkidle' })

@@ -231,7 +231,7 @@ export function CalendarioSemanal() {
       {/* ── Header: nav de semana + leyenda de barberos ─────────────── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         {/* Navegación */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <button
             onClick={prevSemana}
             className="p-2 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700 transition-colors cursor-pointer"
@@ -242,7 +242,7 @@ export function CalendarioSemanal() {
             </svg>
           </button>
 
-          <span className="text-white font-semibold text-sm sm:text-base select-none min-w-[220px] text-center">
+          <span className="text-white font-semibold text-sm sm:text-base select-none flex-1 min-w-0 sm:flex-none sm:min-w-[220px] text-center">
             {etiquetaSemana}
           </span>
 
@@ -453,7 +453,7 @@ export function CalendarioSemanal() {
               className="absolute inset-0 bg-black/70 backdrop-blur-sm"
               onClick={() => setSelected(null)}
             />
-            <div className="relative z-10 bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl w-full max-w-sm mx-4">
+            <div className="relative z-10 bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl w-full max-w-sm mx-4 max-h-[92dvh] overflow-y-auto">
               {/* Línea de color del barbero */}
               <div className="h-1 rounded-t-2xl" style={{ background: c.solid }} />
 

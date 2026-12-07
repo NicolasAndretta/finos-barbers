@@ -186,7 +186,7 @@ export function AdminNuevoTurnoModal({ onClose, onSuccess }: Props) {
       <div
         role="dialog"
         aria-labelledby="modal-title"
-        className="relative z-10 bg-zinc-950 border border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-lg mx-0 sm:mx-4 max-h-[92vh] flex flex-col"
+        className="relative z-10 bg-zinc-950 border border-zinc-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-lg mx-0 sm:mx-4 max-h-[92dvh] flex flex-col"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 pt-6 pb-5 border-b border-zinc-800 shrink-0">
@@ -195,6 +195,8 @@ export function AdminNuevoTurnoModal({ onClose, onSuccess }: Props) {
             <p className="text-zinc-500 text-sm mt-0.5">Agenda un turno manualmente</p>
           </div>
           <button
+            type="button"
+            aria-label="Cerrar la ventana"
             onClick={onClose}
             className="text-zinc-500 hover:text-white transition-colors p-1.5 rounded-lg hover:bg-zinc-800 cursor-pointer"
           >

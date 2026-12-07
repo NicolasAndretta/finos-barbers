@@ -39,6 +39,7 @@ const REVISADOS = {
   // Sin cuenta (0019 a 0021): las funciones de la base las puede llamar solo el servidor, que antes pone un tope por conexión.
   'src/app/actions/solicitudes.ts#registrarSolicitud': 'pedido de baja o arrepentimiento: registrar_solicitud (solo el servidor), sin local que filtrar (el pedido es del producto)',
   'src/app/actions/mi-turno.ts#cancelarPorLink': 'cancelar con el link de un turno: cancelar_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
+  'src/app/actions/mi-turno.ts#pagarSenaPorLink': 'pagar la seña con el link de un turno (06/12): antes se revisa que el turno sea del local de la página; lee el mail y guarda el cobro de ESE turno (eq id y eq local_id)',
   'src/app/actions/mi-turno.ts#dejarResenaPorLink': 'reseña con el link de un turno: dejar_resena_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
   'src/lib/turnos-servidor.ts#turnoPorLink': 'la página del link de un turno: turno_por_link busca por la huella del token (no se puede listar); la página compara el local',
   'src/lib/turnos-servidor.ts#trasCancelar': 'después de cancelar: lee el turno de UN local (eq id y eq local_id) para el mail',

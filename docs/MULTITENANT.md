@@ -1998,3 +1998,32 @@ solo dejaba elegir clientes con cuenta. Rama `retoque/turno-sin-cuenta-panel` (s
 - **Resultado:** tipos, lint y build en verde. `npm run probar`: **19 pruebas, 879 controles, todo
   en verde**. Capturas del modal (cliente, resumen, link y la lista; 6 anchos, Chromium y
   WebKit): 40, ninguna con algo que se salga.
+
+### Los arreglos de la revisión en vivo (06/12/2026)
+
+El pase del 06/12 (0019 a 0024, `main` = `5a044c0`) se revisó en vivo en el celu y aparecieron
+tres cosas. Rama `retoque/arreglos-del-pase`, sin migraciones. Pase:
+[`PASE-ARREGLOS-DEL-PASE.md`](./PASE-ARREGLOS-DEL-PASE.md).
+
+- **El link del turno no dejaba pagar la seña pendiente.** Si el cliente salía de la pantalla de la
+  reserva sin pagar, el link decía "Falta la seña" y nada más. Ahora muestra cómo pagarla con el
+  método que eligió: Mercado Pago (`pagarSenaPorLink`, `actions/mi-turno.ts`: arma un cobro nuevo
+  igual que `crearReserva`; es seguro repetirlo porque `confirmar_pago_sena` no mira con qué cobro
+  se pagó), transferencia (alias + "Mandar el comprobante por WhatsApp", sin el link), transferencia
+  si el local dejó de cobrar con Mercado Pago, y el cartel de muestra en una demo. Antes de ir a
+  Mercado Pago, el link se guarda en el navegador (la vuelta, `/reserva-lista`, lo muestra).
+- **Los modales del panel quedaban debajo del encabezado en el celu.** El contenedor del contenido
+  tenía `relative z-10`: armaba un contexto de apilamiento por debajo del encabezado (`z-40`), y el
+  `z-50` de los modales no le ganaba. Se sacó el `z-10` de los layouts del panel, del barbero y del
+  cliente. La ✕ de "Nueva Reserva" tiene nombre ("Cerrar la ventana").
+- **"Seña pendiente" en turnos cancelados que nunca se pagaron.** Ahora dice "No se pagó", en gris.
+- **De paso:** el encabezado del calendario se salía a 320 px (el texto de la semana tenía 220 px
+  fijos). Lo encontraron las capturas.
+- **Pruebas:** `probar-cobros` suma la sección 5c (los tres caminos de la seña desde el link y el
+  "No se pagó") y el link de la muestra; `probar-turno-a-mano` controla con `elementFromPoint` que el
+  encabezado no tape el título ni la ✕. `verificar-llave-servidor` frenó el uso nuevo de la llave en
+  `pagarSenaPorLink` hasta anotarlo revisado (filtra por turno y por local).
+- **Resultado:** tipos, lint y build en verde. `npm run probar`: **19 pruebas, 897 controles, todo en
+  verde**. Capturas (el link con la seña por Mercado Pago y por transferencia, "Nueva Reserva", el
+  detalle del calendario y la fila "No se pagó"; 6 anchos, Chromium y WebKit), con un control nuevo
+  de que el modal no quede tapado: ninguna con algo que se salga ni tapado.
