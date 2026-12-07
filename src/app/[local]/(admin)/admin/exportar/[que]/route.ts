@@ -4,6 +4,7 @@ import { getLocal, getPermisos } from '@/lib/local'
 import { ahoraEnZona } from '@/lib/horarios'
 import { createClient } from '@/lib/supabase'
 import { clienteDelTurno } from '@/lib/turnos-datos'
+import { todasLasFilas } from '@/lib/paginar'
 
 /**
  * Exportar los datos de un local (Fase 7, en todos los planes): sus turnos o
@@ -48,13 +49,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ loc
   const supabase = await createClient()
   let cuerpo: string
   if (que === 'turnos') {
-    const { data, error } = await supabase
-      .from('turnos')
-      .select('fecha, hora, estado, no_vino, completado_at, cobrado_at, metodo_pago, sena_estado, created_at, cliente_id, cliente_nombre, cliente_telefono, cliente_email, profiles ( nombre, apellido, email ), barberos ( nombre, apellido ), servicios ( nombre, precio )')
-      .eq('local_id', local.id)
-      .order('fecha', { ascending: true })
-      .order('hora', { ascending: true })
-    if (error) return new NextResponse(`No se pudieron leer los turnos: ${error.message}`, { status: 500 })
+    // Todos, de a tramos: la base devuelve como mucho 1000 filas por pedido, y el
+    // archivo salía cortado en los primeros 1000 turnos sin avisar.
+    let data
+    try {
+      data = await todasLasFilas((desde, hasta) => supabase
+        .from('turnos')
+        .select('id, fecha, hora, estado, no_vino, completado_at, cobrado_at, metodo_pago, sena_estado, created_at, cliente_id, cliente_nombre, cliente_telefono, cliente_email, profiles ( nombre, apellido, email ), barberos ( nombre, apellido ), servicios ( nombre, precio )')
+        .eq('local_id', local.id)
+        .order('fecha', { ascending: true })
+        .order('hora', { ascending: true })
+        .order('id', { ascending: true })
+        .range(desde, hasta))
+    } catch (err) {
+      return new NextResponse(`No se pudieron leer los turnos: ${err instanceof Error ? err.message : err}`, { status: 500 })
+    }
     cuerpo = csv(
       [['fecha', 'Fecha'], ['hora', 'Hora'], ['cliente', 'Cliente'], ['email', 'Mail'], ['whatsapp', 'WhatsApp'], ['cuenta', 'Con cuenta'],
         ['profesional', 'Profesional'], ['servicio', 'Servicio'], ['precio', 'Precio'], ['estado', 'Estado'],
@@ -73,13 +82,19 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ loc
       }),
     )
   } else {
-    const { data, error } = await supabase
-      .from('membresias')
-      .select('created_at, profiles ( nombre, apellido, email )')
-      .eq('local_id', local.id)
-      .eq('rol', 'cliente')
-      .order('created_at', { ascending: true })
-    if (error) return new NextResponse(`No se pudieron leer los clientes: ${error.message}`, { status: 500 })
+    let data
+    try {
+      data = await todasLasFilas((desde, hasta) => supabase
+        .from('membresias')
+        .select('id, created_at, profiles ( nombre, apellido, email )')
+        .eq('local_id', local.id)
+        .eq('rol', 'cliente')
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(desde, hasta))
+    } catch (err) {
+      return new NextResponse(`No se pudieron leer los clientes: ${err instanceof Error ? err.message : err}`, { status: 500 })
+    }
     cuerpo = csv(
       [['nombre', 'Nombre'], ['email', 'Mail'], ['desde', 'Cliente desde']],
       (data ?? []).map((m) => {

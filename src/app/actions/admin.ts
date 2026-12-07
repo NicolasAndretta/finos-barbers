@@ -5,10 +5,13 @@ import { exigirPermiso, requireProfile } from '@/lib/auth'
 import { sendConfirmacionTurno, datosDelLocal } from '@/lib/resend'
 import { getLocal, localDeAccion } from '@/lib/local'
 import { refrescarLocales } from '@/lib/refrescar'
-import { ahoraEnZona } from '@/lib/horarios'
-import { clienteDelTurno } from '@/lib/turnos-datos'
+import { ahoraEnZona, diaDeLaSemana, sumarDias } from '@/lib/horarios'
+import { clienteDelTurno, cuandoEsElTurno, mensajeRecordatorio, whatsappDe } from '@/lib/turnos-datos'
+import { formatPrecio } from '@/lib/format'
 import { devolverSena } from '@/lib/cobros'
-import { trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
+import { createHash } from 'node:crypto'
+import { linkDelTurno, nuevoToken, trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
+import { todasLasFilas } from '@/lib/paginar'
 
 const esId = (v: unknown): v is string =>
   typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
@@ -23,21 +26,41 @@ function formatHora(horaSql: string) {
   return horaSql.slice(0, 5)
 }
 
-// Devuelve 'YYYY-MM-DD' en hora local (evita desfase UTC)
-function localDateISO(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}
+// La lista del panel nunca pide "todo": la API de la base corta cualquier pedido en
+// 1000 filas (max_rows) y un local con 50 turnos por día llega a eso en tres semanas.
+// Cuando pasaba, la lista mostraba los 1000 más viejos y los de hoy no aparecían.
+// Ahora cada vista pide un tramo de fechas y, como mucho, TOPE_LISTA turnos.
+const TOPE_LISTA = 500
+// "Recientes y próximos" arranca 14 días atrás: alcanza para marcar quién vino.
+const DIAS_RECIENTES = 14
+
+export type FiltroFechaTurnos = 'hoy' | 'semana' | 'todos'
 
 export async function adminGetTurnos(slug: string, filters?: {
   estado?: string
-  fechaFiltro?: 'hoy' | 'semana' | 'todos'
+  fechaFiltro?: FiltroFechaTurnos
+  /** Solo con "todos": desde qué fecha (AAAA-MM-DD). Sin esto, 14 días atrás. */
+  desde?: string
 }) {
   const local = await localDeAccion(slug)
   await exigirPermiso(local, 'operaPrivado')
   const supabase = await createClient()
+
+  // Las fechas, en la zona del local: con la del servidor (UTC), después de las 21
+  // de Argentina "hoy" ya era mañana.
+  const hoy = ahoraEnZona(local.zonaHoraria).fecha
+  let desde: string
+  let hasta: string | null = null
+  if (filters?.fechaFiltro === 'hoy') {
+    desde = hoy
+    hasta = hoy
+  } else if (filters?.fechaFiltro === 'semana') {
+    const dia = diaDeLaSemana(hoy)
+    desde = sumarDias(hoy, -(dia === 0 ? 6 : dia - 1))
+    hasta = sumarDias(desde, 6)
+  } else {
+    desde = filters?.desde && /^\d{4}-\d{2}-\d{2}$/.test(filters.desde) ? filters.desde : sumarDias(hoy, -DIAS_RECIENTES)
+  }
 
   let query = supabase
     .from('turnos')
@@ -66,36 +89,34 @@ export async function adminGetTurnos(slug: string, filters?: {
       servicios ( nombre, duracion_minutos, precio )
     `)
     .eq('local_id', local.id)
+    .gte('fecha', desde)
 
+  if (hasta) query = query.lte('fecha', hasta)
   if (filters?.estado && filters.estado !== 'todos') {
     query = query.eq('estado', filters.estado)
   }
 
-  if (filters?.fechaFiltro === 'hoy') {
-    query = query.eq('fecha', localDateISO(new Date()))
-  } else if (filters?.fechaFiltro === 'semana') {
-    const today = new Date()
-    const day = today.getDay()
-    const lunes = new Date(today)
-    lunes.setDate(today.getDate() - (day === 0 ? 6 : day - 1))
-    const domingo = new Date(lunes)
-    domingo.setDate(lunes.getDate() + 6)
-    query = query.gte('fecha', localDateISO(lunes))
-    query = query.lte('fecha', localDateISO(domingo))
-  }
-
-  query = query.order('fecha', { ascending: true }).order('hora', { ascending: true })
+  // Uno más que el tope, para saber si quedaron turnos afuera.
+  query = query.order('fecha', { ascending: true }).order('hora', { ascending: true }).limit(TOPE_LISTA + 1)
 
   const { data, error } = await query
 
   if (error) throw new Error(error.message)
 
-  return data?.map((t) => ({
-    ...t,
-    profiles: Array.isArray(t.profiles) ? t.profiles[0] ?? null : t.profiles,
-    barberos: Array.isArray(t.barberos) ? t.barberos[0] ?? null : t.barberos,
-    servicios: Array.isArray(t.servicios) ? t.servicios[0] ?? null : t.servicios,
-  })) ?? []
+  const filas = data ?? []
+  return {
+    turnos: filas.slice(0, TOPE_LISTA).map((t) => ({
+      ...t,
+      profiles: Array.isArray(t.profiles) ? t.profiles[0] ?? null : t.profiles,
+      barberos: Array.isArray(t.barberos) ? t.barberos[0] ?? null : t.barberos,
+      servicios: Array.isArray(t.servicios) ? t.servicios[0] ?? null : t.servicios,
+    })),
+    /** Desde qué fecha vino la lista (en "todos", para ofrecer ver los anteriores). */
+    desde,
+    /** Había más turnos de los que entran: la lista se cortó en `tope`. */
+    cortada: filas.length > TOPE_LISTA,
+    tope: TOPE_LISTA,
+  }
 }
 
 /**
@@ -428,14 +449,16 @@ export async function adminGetClientes(slug: string) {
   await exigirPermiso(local, 'operaPrivado')
   const supabase = await createClient()
 
-  const { data, error } = await supabase
+  // Todos, de a tramos: pasados los 1000 clientes, la base cortaba la lista sin avisar.
+  const data = await todasLasFilas((desde, hasta) => supabase
     .from('membresias')
-    .select('profiles ( id, nombre, apellido, email )')
+    .select('id, profiles ( id, nombre, apellido, email )')
     .eq('local_id', local.id)
     .eq('rol', 'cliente')
+    .order('id')
+    .range(desde, hasta))
 
-  if (error) throw new Error(error.message)
-  return (data ?? [])
+  return data
     .map((m) => (Array.isArray(m.profiles) ? m.profiles[0] : m.profiles) as { id: string; nombre: string; apellido: string; email: string } | null)
     .filter((p): p is { id: string; nombre: string; apellido: string; email: string } => !!p)
     .sort((a, b) => (a.apellido || '').localeCompare(b.apellido || ''))
@@ -445,38 +468,63 @@ export async function adminCrearTurno(formData: FormData) {
   const local = await localDeAccion(formData.get('local'))
   await exigirPermiso(local, 'operaPrivado')
 
-  const cliente_id = formData.get('cliente_id') as string
+  const cliente_id = (formData.get('cliente_id') as string | null) || ''
   const barbero_id = formData.get('barbero_id') as string
   const servicio_id = formData.get('servicio_id') as string
   const fecha = formData.get('fecha') as string
   const hora = formData.get('hora') as string
 
-  if (!cliente_id || !barbero_id || !servicio_id || !fecha || !hora) {
+  if (!barbero_id || !servicio_id || !fecha || !hora) {
     return { error: 'Faltan datos para crear el turno' }
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || !/^\d{2}:\d{2}$/.test(hora)) return { error: 'Revisá la fecha y la hora.' }
+
+  // Sin cuenta (0024): quien pidió el turno por WhatsApp o en el mostrador. Alcanza con
+  // nombre y WhatsApp; el mail, si lo dejó, para mandarle la confirmación.
+  let sinCuenta: { nombre: string; telefono: string; email: string | null } | null = null
+  if (!cliente_id) {
+    const nombre = String(formData.get('cliente_nombre') ?? '').replace(/\s+/g, ' ').trim()
+    const telefono = String(formData.get('cliente_telefono') ?? '').replace(/\D/g, '')
+    const email = String(formData.get('cliente_email') ?? '').trim().toLowerCase()
+    if (nombre.length < 2 || nombre.length > 80) return { error: 'Poné el nombre de quien pidió el turno.' }
+    if (telefono.length < 8 || telefono.length > 15) return { error: 'Revisá el WhatsApp: con código de área, solo números.' }
+    if (email && (email.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return { error: 'Revisá el mail: no parece una dirección válida.' }
+    sinCuenta = { nombre, telefono, email: email || null }
+  } else if (!esId(cliente_id)) {
+    return { error: 'Ese cliente no existe.' }
   }
 
   const supabase = await createClient()
 
   const [{ data: cliente }, { data: barbero }, { data: servicio }] = await Promise.all([
-    supabase.from('profiles').select('nombre, apellido, email').eq('id', cliente_id).single(),
+    cliente_id
+      ? supabase.from('profiles').select('nombre, apellido, email').eq('id', cliente_id).single()
+      : Promise.resolve({ data: null }),
     supabase.from('barberos').select('nombre, apellido').eq('id', barbero_id).eq('local_id', local.id).single(),
     supabase.from('servicios').select('nombre, precio').eq('id', servicio_id).eq('local_id', local.id).single(),
   ])
   if (!barbero || !servicio) return { error: 'Ese servicio o ese profesional no son de este local.' }
+  if (cliente_id && !cliente) return { error: 'Ese cliente no existe.' }
+
+  // El link propio del turno (como en las reservas sin cuenta, 0020): en la base queda su
+  // huella. Es lo que el local le manda por WhatsApp para que vea o cancele el turno.
+  const token = sinCuenta ? nuevoToken() : null
 
   const { data, error } = await supabase
     .from('turnos')
     .insert({
       local_id: local.id,
-      cliente_id,
+      cliente_id: cliente_id || null,
       barbero_id,
       servicio_id,
       fecha,
       hora: `${hora}:00`,
       estado: 'confirmado',
       // Los datos del cliente quedan en el turno, como en los que se reservan solos (0020).
-      cliente_nombre: cliente ? [cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || null : null,
-      cliente_email: cliente?.email ?? null,
+      cliente_nombre: sinCuenta?.nombre ?? (cliente ? [cliente.nombre, cliente.apellido].filter(Boolean).join(' ') || null : null),
+      cliente_telefono: sinCuenta?.telefono ?? null,
+      cliente_email: sinCuenta ? sinCuenta.email : cliente?.email ?? null,
+      link_huella: token ? createHash('sha256').update(token).digest('hex') : null,
       cancelacion_horas: local.cancelacionHoras,
     })
     .select()
@@ -486,28 +534,34 @@ export async function adminCrearTurno(formData: FormData) {
     if (error.message.includes('turnos_no_overlap_idx')) {
       return { error: 'El horario seleccionado ya no está disponible. Elegí otro.' }
     }
+    if (error.message.includes('turnos_cliente_identificado')) {
+      // La base todavía pide el mail: falta la migración 0024.
+      console.error('[admin] Turno sin cuenta rechazado por la base: falta la migración 0024.')
+      return { error: 'Por ahora, para un turno sin cuenta hace falta también el mail.' }
+    }
     return { error: error.message }
   }
 
-  if (cliente && barbero && servicio) {
+  const link = token ? linkDelTurno(local.slug, token) : null
+  const emailCliente = sinCuenta ? sinCuenta.email : cliente?.email ?? null
+  if (emailCliente) {
     const [year, month, day] = fecha.split('-')
-    const fechaLegible = `${day}/${month}/${year}`
-
     await sendConfirmacionTurno({
       ...datosDelLocal(local),
-      nombreCliente: `${cliente.nombre} ${cliente.apellido}`,
-      emailCliente: cliente.email,
+      nombreCliente: sinCuenta?.nombre ?? `${cliente?.nombre ?? ''} ${cliente?.apellido ?? ''}`.trim(),
+      emailCliente,
       nombreBarbero: `${barbero.nombre} ${barbero.apellido}`,
       servicio: servicio.nombre,
-      fecha: fechaLegible,
+      fecha: `${day}/${month}/${year}`,
       hora,
       cancelacionHoras: local.cancelacionHoras,
+      ...(link ? { link } : {}),
     })
   }
 
   // Sin caja (0021): el turno no es plata cobrada. Entra con "Cobrado".
   refrescarLocales()
-  return { success: true, turnoId: data.id }
+  return { success: true, turnoId: data.id, link, mail: Boolean(emailCliente) }
 }
 
 export async function adminGetStats(slug: string) {
@@ -577,4 +631,86 @@ export async function adminMarcarAsistencia(turnoIds: string[], marca: Asistenci
   if (error) return { error: error.message }
   refrescarLocales()
   return { success: true, marcados: Number(data ?? 0) }
+}
+
+// ─── Recordatorios por WhatsApp (0025) ───────────────────────────────────────
+
+export type TurnoParaRecordar = {
+  id: string
+  hora: string
+  cliente: string
+  servicio: string
+  profesional: string
+  /** Falta la seña: el mensaje lo dice. */
+  faltaLaSena: boolean
+  /** El link de WhatsApp al cliente con el mensaje escrito. Vacío si no dejó WhatsApp. */
+  whatsapp: string
+  recordado: boolean
+}
+
+/**
+ * Los turnos para recordar: los del próximo día con turnos, de mañana en
+ * adelante y hasta 7 días (un sábado, los del lunes). Sin los cancelados.
+ * Cada uno con su WhatsApp y el mensaje ya escrito: lo manda el local, desde
+ * su celu.
+ */
+export async function adminRecordatorios(slug: string): Promise<{ fecha: string | null; cuando: string; turnos: TurnoParaRecordar[] }> {
+  const local = await localDeAccion(slug)
+  await exigirPermiso(local, 'operaPrivado')
+  const supabase = await createClient()
+  const hoy = ahoraEnZona(local.zonaHoraria).fecha
+
+  const { data: proximo, error: errorDia } = await supabase
+    .from('turnos')
+    .select('fecha')
+    .eq('local_id', local.id)
+    .in('estado', ['pendiente', 'confirmado'])
+    .gt('fecha', hoy)
+    .lte('fecha', sumarDias(hoy, 7))
+    .order('fecha')
+    .limit(1)
+    .maybeSingle()
+  if (errorDia) throw new Error(`No se pudieron leer los turnos: ${errorDia.message}`)
+  if (!proximo) return { fecha: null, cuando: '', turnos: [] }
+
+  // Un día de un local: unos pocos cientos como mucho (el tope es por las dudas).
+  const { data, error } = await supabase
+    .from('turnos')
+    .select('id, hora, estado, sena_estado, sena_monto, recordado_at, cliente_id, cliente_nombre, cliente_telefono, cliente_email, profiles ( nombre, apellido, email ), barberos ( nombre ), servicios ( nombre )')
+    .eq('local_id', local.id)
+    .eq('fecha', proximo.fecha)
+    .in('estado', ['pendiente', 'confirmado'])
+    .order('hora')
+    .limit(500)
+  if (error) throw new Error(`No se pudieron leer los turnos: ${error.message}`)
+
+  const cuando = cuandoEsElTurno(proximo.fecha, hoy)
+  const uno = <T,>(v: T | T[] | null | undefined): T | undefined => (Array.isArray(v) ? v[0] : v ?? undefined)
+  const turnos = (data ?? []).map((t) => {
+    const cliente = clienteDelTurno(t)
+    const servicio = uno(t.servicios)?.nombre ?? 'tu turno'
+    const profesional = uno(t.barberos)?.nombre ?? ''
+    const hora = formatHora(t.hora)
+    const faltaLaSena = t.estado === 'pendiente' && t.sena_estado === 'pendiente' && Number(t.sena_monto ?? 0) > 0
+    const mensaje = mensajeRecordatorio({
+      cliente: cliente.nombre, local: local.nombreCorto, cuando, hora, servicio, profesional,
+      ...(faltaLaSena && { senaPendiente: formatPrecio(Number(t.sena_monto)) }),
+    })
+    return {
+      id: t.id, hora, cliente: cliente.nombre, servicio, profesional, faltaLaSena,
+      whatsapp: whatsappDe(cliente.telefono, mensaje),
+      recordado: Boolean(t.recordado_at),
+    }
+  })
+  return { fecha: proximo.fecha, cuando, turnos }
+}
+
+/** Anota que se le recordó el turno (o lo deshace). La base revisa el permiso (0025). */
+export async function adminMarcarRecordado(turnoId: string, recordado: boolean) {
+  await requireProfile()
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('marcar_recordado', { p_turno: turnoId, p_recordado: recordado })
+  if (error) return { error: error.message }
+  return { success: true }
 }

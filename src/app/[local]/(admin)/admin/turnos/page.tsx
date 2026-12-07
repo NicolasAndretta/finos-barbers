@@ -5,8 +5,9 @@ import { useLocal } from '@/components/local/LocalProvider'
 import {
   adminGetTurnos, adminConfirmarTurno, adminConfirmarSena, adminCancelarTurno, adminMarcarAsistencia,
   adminCobrarSaldo, adminGetSenasPorDevolver, adminReintentarDevolucion, adminMarcarSenaDevuelta,
-  type Asistencia, type MotivoCancelacion,
+  type Asistencia, type MotivoCancelacion, type FiltroFechaTurnos,
 } from '@/app/actions/admin'
+import { sumarDias } from '@/lib/horarios'
 import { AdminNuevoTurnoModal } from '@/components/admin/AdminNuevoTurnoModal'
 import { Spinner } from '@/components/ui/Spinner'
 import { formatPrecio } from '@/lib/format'
@@ -49,6 +50,7 @@ const COLOR_SENA: Record<string, string> = {
   devuelta: 'bg-zinc-500/10 text-zinc-300 border-zinc-500/20',
   a_devolver: 'bg-red-500/10 text-red-400 border-red-500/20',
   pendiente: 'bg-amber-500/10 text-amber-400 border-amber-500/20',
+  no_se_pago: 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20',
 }
 
 const boton = 'flex-1 sm:flex-none text-xs font-bold px-4 py-2 rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50'
@@ -61,7 +63,10 @@ export default function AdminTurnosPage() {
   const [loading, setLoading] = useState(true)
   const [isPending, startTransition] = useTransition()
   const [filtroEstado, setFiltroEstado] = useState('todos')
-  const [filtroFecha, setFiltroFecha] = useState('todos')
+  const [filtroFecha, setFiltroFecha] = useState<FiltroFechaTurnos>('todos')
+  // En "Recientes y próximos": desde qué fecha se pide (vacío = 14 días atrás).
+  const [desde, setDesde] = useState('')
+  const [lista, setLista] = useState<{ desde: string; cortada: boolean; tope: number } | null>(null)
   const [modalAbierto, setModalAbierto] = useState(false)
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null)
   const [seleccion, setSeleccion] = useState<Set<string>>(new Set())
@@ -71,10 +76,11 @@ export default function AdminTurnosPage() {
     setLoading(true)
     try {
       const [data, porDevolver] = await Promise.all([
-        adminGetTurnos(local.slug, { estado: filtroEstado, fechaFiltro: filtroFecha as 'hoy' | 'semana' | 'todos' }),
+        adminGetTurnos(local.slug, { estado: filtroEstado, fechaFiltro: filtroFecha, desde: desde || undefined }),
         adminGetSenasPorDevolver(local.slug),
       ])
-      setTurnos(data as Turno[])
+      setTurnos(data.turnos as Turno[])
+      setLista({ desde: data.desde, cortada: data.cortada, tope: data.tope })
       setSenas(porDevolver)
     } catch (error) {
       console.error('Error loading turnos:', error)
@@ -82,7 +88,7 @@ export default function AdminTurnosPage() {
     } finally {
       setLoading(false)
     }
-  }, [local.slug, filtroEstado, filtroFecha])
+  }, [local.slug, filtroEstado, filtroFecha, desde])
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
@@ -161,10 +167,11 @@ export default function AdminTurnosPage() {
 
             <select
               value={filtroFecha}
-              onChange={(e) => setFiltroFecha(e.target.value)}
+              aria-label="Qué fechas mostrar"
+              onChange={(e) => { setFiltroFecha(e.target.value as FiltroFechaTurnos); setDesde('') }}
               className="bg-zinc-900 border border-zinc-800 text-white text-sm rounded-lg px-4 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20 cursor-pointer"
             >
-              <option value="todos">Todas las fechas</option>
+              <option value="todos">Recientes y próximos</option>
               <option value="hoy">Hoy</option>
               <option value="semana">Esta semana</option>
             </select>
@@ -270,12 +277,31 @@ export default function AdminTurnosPage() {
           <div className="flex items-center justify-center py-12">
             <Spinner className="h-8 w-8 text-amber-400" />
           </div>
-        ) : turnos.length === 0 ? (
-          <div className="bg-zinc-950 border border-zinc-900 rounded-xl p-8 text-center">
-            <p className="text-zinc-400">No hay turnos para mostrar</p>
-          </div>
         ) : (
           <div className="space-y-3">
+            {/* La lista trae un tramo de fechas, no la historia entera (ver adminGetTurnos). */}
+            {filtroFecha === 'todos' && lista && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-zinc-500">
+                <p>Turnos desde el {formatFecha(lista.desde)} en adelante.</p>
+                <button
+                  type="button"
+                  onClick={() => setDesde(sumarDias(lista.desde, -30))}
+                  className="self-start sm:self-auto text-zinc-300 hover:text-white underline underline-offset-2 cursor-pointer"
+                >
+                  Ver un mes más atrás
+                </button>
+              </div>
+            )}
+            {lista?.cortada && (
+              <p role="status" className="text-xs rounded-lg px-3 py-2 border border-amber-500/30 bg-amber-500/10 text-amber-200">
+                Se muestran los primeros {lista.tope} turnos. Para ver el resto, elegí &quot;Hoy&quot; o &quot;Esta semana&quot;, o exportá la lista.
+              </p>
+            )}
+            {turnos.length === 0 && (
+              <div className="bg-zinc-950 border border-zinc-900 rounded-xl p-8 text-center">
+                <p className="text-zinc-400">No hay turnos para mostrar</p>
+              </div>
+            )}
             {seleccionables.length > 1 && (
               <label className="flex items-center gap-2 text-xs text-zinc-400 cursor-pointer w-fit">
                 <input type="checkbox" className="accent-amber-500 w-4 h-4"
@@ -289,7 +315,11 @@ export default function AdminTurnosPage() {
               const plazo = plazoDelTurno(turno, local.zonaHoraria)
               const activo = turno.estado !== 'cancelado'
               const vino = Boolean(turno.completado_at)
-              const sena = (turno.sena_monto ?? 0) > 0 ? turno.sena_estado : null
+              // Un turno cancelado con la seña sin pagar no tiene nada pendiente:
+              // la seña ya no se va a pagar.
+              const sena = (turno.sena_monto ?? 0) > 0
+                ? (!activo && turno.sena_estado === 'pendiente' ? 'no_se_pago' : turno.sena_estado)
+                : null
               return (
                 <div
                   key={turno.id}
@@ -360,7 +390,7 @@ export default function AdminTurnosPage() {
                             {turno.metodo_pago ? ` · ${METODO_LABEL[turno.metodo_pago] ?? turno.metodo_pago}` : ''}
                           </span>
                           <span className={`px-2 py-0.5 rounded-full font-semibold border ${COLOR_SENA[sena] ?? COLOR_SENA.pendiente}`}>
-                            {ESTADO_SENA[sena] ?? sena}
+                            {sena === 'no_se_pago' ? 'No se pagó' : ESTADO_SENA[sena] ?? sena}
                           </span>
                         </div>
                       )}

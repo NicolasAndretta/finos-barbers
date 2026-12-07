@@ -1938,3 +1938,117 @@ Plan aprobado por Nico el 11/11, con sus correcciones y las decisiones D1 a D6 d
 - **Para las pruebas, pendiente:** el control "sin scroll de costado" (`scrollWidth <=
   innerWidth`) no ve lo que se corta, porque el sitio tiene `overflow-x: clip`. La caja pasó así.
   Lo que sí lo ve: que la foto de página entera mida más que la pantalla.
+
+---
+
+### La escala: lo que se rompía con volumen (03/12/2026)
+
+Análisis de "¿qué se cae con 10, 50 o 100 locales?". Rama `escala/retoque` (sale de
+`pase/retoque-2`). Pase: [`PASE-ESCALA.md`](./PASE-ESCALA.md).
+
+- **La premisa, comprobada:** la API (PostgREST) corta cada pedido en `max_rows` = 1000 y no da
+  error. Pedir los 1504 turnos de un local de una vez trae 1000 (`probar-escala`, control 1).
+- **Lo que pedía "todo" y se cortaba:**
+  - `adminGetTurnos` con "Todas las fechas" (lo que abre de entrada), del más viejo al más nuevo:
+    pasadas las 1000 filas, los de hoy no aparecían. Ahora: "Recientes y próximos" (desde hace 14
+    días, con "Ver un mes más atrás"), tope de 500 con aviso, y "Hoy"/"Esta semana" en la zona del
+    local (antes, la del servidor: después de las 21, "Hoy" era mañana).
+  - `getMisTurnos` (Mi agenda del barbero): traía también los pasados. Ahora, de hoy en adelante.
+  - La caja: el balance acumulado y los 6 meses se sumaban en el navegador con todas las filas.
+    Ahora los suma la base (`resumen_de_caja`, 0023, misma regla que la tabla: quien administra y
+    si el plan trae la caja) y viajan solo los movimientos del mes.
+  - Exportar, `adminGetClientes` y `getClientesLista`: de a 1000 con `todasLasFilas`
+    (`src/lib/paginar.ts`), con un orden que termina en el id.
+- **Índices (0023):** `turnos (local_id, fecha, hora)`, `turnos (cliente_id, local_id)`,
+  `turnos (barbero_id, fecha)`, `transacciones (local_id, fecha)`, `pedidos (user_id)`. El de
+  cliente lo necesita `puede_ver_persona`, que se evalúa por cada persona de una lista.
+- **Lo que se miró y está bien:** reportes (ya sumaba la base), el inicio del panel (cuentas con
+  `count`), horarios libres (índice parcial `turnos_no_overlap_idx`), el límite por conexión en
+  memoria (un solo proceso en Hostinger), las páginas (dinámicas, sin caché que se llene).
+- **Pruebas:** `probar-escala.mjs` (nueva, en `npm run probar`); `probar-matriz` suma la función.
+- **Resultado:** tipos, lint (0 errores) y build en verde. `npm run probar`: **18 pruebas, 863
+  controles, todo en verde** (con `probar-cobros` contra el Mercado Pago de mentira).
+- **Capturas** (turnos, "un mes más atrás", el aviso del tope con 520 turnos, la caja y Mi agenda;
+  6 anchos de 320 a 1920, Chromium y WebKit): 60, ninguna con algo que se salga. Encontraron una
+  cosa vieja: en WebKit los desplegables salían con fondo claro y letra blanca (no se leían).
+  Arreglo: `select { color-scheme: dark }` en `globals.css` (todos van sobre fondo oscuro).
+  Confirmarlo en un iPhone en el pase.
+
+### Turnos sin cuenta desde el panel (03/12/2026)
+
+En una barbería casi todos los turnos entran por WhatsApp o en el mostrador, y "Nueva reserva"
+solo dejaba elegir clientes con cuenta. Rama `retoque/turno-sin-cuenta-panel` (sale de
+`escala/retoque`). Pase: [`PASE-TURNO-SIN-CUENTA.md`](./PASE-TURNO-SIN-CUENTA.md).
+
+- **Migración 0024:** la regla `turnos_cliente_identificado` pasa a pedir nombre y WhatsApp (el
+  mail, no) para un turno sin cuenta. Desde la web el mail sigue siendo obligatorio: lo exige
+  `reservar_turno` (0020), la única puerta del público.
+- **`adminCrearTurno`:** el cliente con cuenta pasa a ser opcional; sin cuenta valida nombre
+  (2 a 80), WhatsApp (8 a 15 números) y el mail si viene. Le arma su link propio (como la reserva
+  pública: el token viaja, en la base queda la huella) y lo devuelve. El mail sale solo si hay mail.
+- **El modal:** arranca en "Sin cuenta" (nombre, WhatsApp, mail opcional) con "Con cuenta" al
+  lado. Al confirmar uno sin cuenta, se queda abierto con el link, "Mandárselo por WhatsApp" (con
+  el mensaje armado) y "Copiar el link".
+- **Arreglo de paso (venía de Retoque 2):** los botones de WhatsApp armaban `wa.me/1123456789`,
+  que WhatsApp lee como un número de otro país. `whatsappInternacional` (`turnos-datos.ts`) lo
+  pasa a `5491123456789` (también `54…` sin el 9 y `0…`). Lo usan la lista de turnos y el modal.
+- **Prueba:** `probar-turno-a-mano.mjs` (nueva, en `npm run probar`): la regla de la base, el
+  recorrido en el celu sin mail, el link, el WhatsApp con 549, con cuenta sigue andando, y el modal
+  de 320 a 1920.
+- **Resultado:** tipos, lint y build en verde. `npm run probar`: **19 pruebas, 879 controles, todo
+  en verde**. Capturas del modal (cliente, resumen, link y la lista; 6 anchos, Chromium y
+  WebKit): 40, ninguna con algo que se salga.
+
+### Los arreglos de la revisión en vivo (06/12/2026)
+
+El pase del 06/12 (0019 a 0024, `main` = `5a044c0`) se revisó en vivo en el celu y aparecieron
+tres cosas. Rama `retoque/arreglos-del-pase`, sin migraciones. Pase:
+[`PASE-ARREGLOS-DEL-PASE.md`](./PASE-ARREGLOS-DEL-PASE.md).
+
+- **El link del turno no dejaba pagar la seña pendiente.** Si el cliente salía de la pantalla de la
+  reserva sin pagar, el link decía "Falta la seña" y nada más. Ahora muestra cómo pagarla con el
+  método que eligió: Mercado Pago (`pagarSenaPorLink`, `actions/mi-turno.ts`: arma un cobro nuevo
+  igual que `crearReserva`; es seguro repetirlo porque `confirmar_pago_sena` no mira con qué cobro
+  se pagó), transferencia (alias + "Mandar el comprobante por WhatsApp", sin el link), transferencia
+  si el local dejó de cobrar con Mercado Pago, y el cartel de muestra en una demo. Antes de ir a
+  Mercado Pago, el link se guarda en el navegador (la vuelta, `/reserva-lista`, lo muestra).
+- **Los modales del panel quedaban debajo del encabezado en el celu.** El contenedor del contenido
+  tenía `relative z-10`: armaba un contexto de apilamiento por debajo del encabezado (`z-40`), y el
+  `z-50` de los modales no le ganaba. Se sacó el `z-10` de los layouts del panel, del barbero y del
+  cliente. La ✕ de "Nueva Reserva" tiene nombre ("Cerrar la ventana").
+- **"Seña pendiente" en turnos cancelados que nunca se pagaron.** Ahora dice "No se pagó", en gris.
+- **De paso:** el encabezado del calendario se salía a 320 px (el texto de la semana tenía 220 px
+  fijos). Lo encontraron las capturas.
+- **Pruebas:** `probar-cobros` suma la sección 5c (los tres caminos de la seña desde el link y el
+  "No se pagó") y el link de la muestra; `probar-turno-a-mano` controla con `elementFromPoint` que el
+  encabezado no tape el título ni la ✕. `verificar-llave-servidor` frenó el uso nuevo de la llave en
+  `pagarSenaPorLink` hasta anotarlo revisado (filtra por turno y por local).
+- **Resultado:** tipos, lint y build en verde. `npm run probar`: **19 pruebas, 897 controles, todo en
+  verde**. Capturas (el link con la seña por Mercado Pago y por transferencia, "Nueva Reserva", el
+  detalle del calendario y la fila "No se pagó"; 6 anchos, Chromium y WebKit), con un control nuevo
+  de que el modal no quede tapado: ninguna con algo que se salga ni tapado.
+
+### Recordatorios por WhatsApp (06/12/2026)
+
+La decisión 8 del roadmap (recordar el turno el día antes). El automático por mail necesita el
+dominio; esto anda hoy y sin costo. Rama `retoque/recordatorios` (sale de
+`retoque/arreglos-del-pase`). Pase: [`PASE-RECORDATORIOS.md`](./PASE-RECORDATORIOS.md).
+
+- **Migración 0025:** `turnos.recordado_at` y `marcar_recordado(turno, si)` (security definer; revisa
+  `puede_operar_privado`; un turno cancelado no se marca).
+- **`adminRecordatorios`** (`actions/admin.ts`): los turnos del próximo día con turnos, de mañana a
+  7 días (un sábado, los del lunes), sin cancelados. Cada uno con su link de WhatsApp (549…) y el
+  mensaje de `mensajeRecordatorio` (`turnos-datos.ts`): nombre, local, día, hora, servicio y con quién;
+  si falta la seña, lo dice. Nunca el link del turno.
+- **El inicio del panel** (solo con `operaPrivado`): `components/admin/Recordatorios.tsx`, con
+  "Recordar por WhatsApp", "✓ Recordado", "Mandar de nuevo" y "Deshacer". Si la lista no se puede
+  leer (por ejemplo, sin la 0025), el inicio se muestra igual, sin la lista.
+- **De paso:** en el inicio, un mail largo ensanchaba la grilla del perfil y se salía a 320 px.
+- **Prueba:** `probar-recordatorios.mjs` (nueva, en `npm run probar`): la lista (el próximo día con
+  turnos, sin cancelados ni otros días), el mensaje, el 549, sin WhatsApp, recordar y deshacer en la
+  base, quién puede marcar (un cliente no, sin sesión no, un cancelado no) y de 320 a 1920.
+  `probar-matriz` frenó `marcar_recordado` hasta anotarla revisada.
+- **Resultado:** tipos, lint y build en verde. `npm run probar`: **20 pruebas, 917 controles, todo en
+  verde**. Capturas de las dos ramas juntas (6 anchos, Chromium y WebKit): 64, ninguna con algo que
+  se salga ni tapado.
+

@@ -1,8 +1,12 @@
 # El día del dominio de Retoque
 
 > Para Nico. De arriba a abajo, el día que compres `retoque.com.ar`. El código ya está listo en la
-> rama `lanzamiento/dominio-retoque` (trae también todo `pase/retoque-2`: si ese pase ya está
-> publicado, este suma solo lo del dominio).
+> rama `lanzamiento/dominio-retoque`. Al día con todo lo publicado el 06/12, **más** los arreglos
+> de esa revisión y los recordatorios por WhatsApp (`retoque/recordatorios`): publicarla es un
+> avance limpio sobre `main`.
+>
+> ⚠️ **La migración 0025** (los recordatorios) tiene que estar corrida antes de publicar. Si ya
+> hiciste el pase de `docs/PASE-RECORDATORIOS.md`, está. Si no, corréla primero (§3 de ese pase).
 >
 > **Tiempo:** alrededor de 1 hora de trabajo, más 24 a 48 horas de espera de DNS y SSL (en los
 > `.ar` puede tardar).
@@ -49,7 +53,12 @@
 | `AVISOS_MAIL` | la casilla que recibe los pedidos de baja |
 | `IP_SALTOS_PROXY` | el número de `/plataforma/diag-ip` (abrila ya con el dominio nuevo) |
 
-**Redeploy:** las `NEXT_PUBLIC_*` se fijan al compilar.
+**Publicar la rama** (eso ya hace el deploy, que compila con las variables nuevas: las
+`NEXT_PUBLIC_*` se fijan al compilar):
+```
+cd "C:/Users/Usuario/Desktop/ANDRETTA-UNIVERSO/desarrollo-web/finos-barbers"
+git push origin lanzamiento/dominio-retoque:main
+```
 
 > ⚠️ **Hostinger puede borrar las variables en un redeploy** (pasó el 29/09 en otro proyecto).
 > Después de **cada** deploy: que estén todas y que `/api/health` diga

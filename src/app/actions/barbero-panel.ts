@@ -3,6 +3,8 @@
 import { createClient } from '@/lib/supabase'
 import { requirePanelBarbero } from '@/lib/auth'
 import { localDeAccion } from '@/lib/local'
+import { ahoraEnZona } from '@/lib/horarios'
+import { todasLasFilas } from '@/lib/paginar'
 
 // El panel del barbero (Fase 4b): todo con la SESIÓN de quien entra, no con la
 // llave del servidor. Así lo cuidan las reglas de la base (Fase 2): el barbero
@@ -32,8 +34,13 @@ export async function getMisTurnos(slug: string) {
     .eq('local_id', local.id)
     .eq('barbero_id', permisos.barberoId)
     .neq('estado', 'cancelado')
+    // Los próximos, como dice la pantalla: de hoy (en la zona del local) en adelante.
+    // Antes venían también los pasados, del más viejo al más nuevo, y la base corta en
+    // 1000: con 10 turnos por día, a los cuatro meses el barbero dejaba de ver los de hoy.
+    .gte('fecha', ahoraEnZona(local.zonaHoraria).fecha)
     .order('fecha', { ascending: true })
     .order('hora', { ascending: true })
+    .limit(1000)
 
   if (error) throw new Error(error.message)
 
@@ -61,10 +68,13 @@ export async function getClientesLista(slug: string): Promise<{ clientes: Person
   const { permisos } = await requirePanelBarbero(local)
   const supabase = await createClient()
 
-  const { data, error } = permisos.barberoId
-    ? await supabase.from('turnos').select('profiles ( id, nombre, apellido, email )').eq('local_id', local.id).eq('barbero_id', permisos.barberoId)
-    : await supabase.from('membresias').select('profiles ( id, nombre, apellido, email )').eq('local_id', local.id).eq('rol', 'cliente')
-  if (error) throw new Error(error.message)
+  // Todos, de a tramos: la base corta cada pedido en 1000 filas, y acá hay una fila
+  // por turno (el barbero) o por cliente (el local).
+  const data: { profiles: unknown }[] = permisos.barberoId
+    ? await todasLasFilas((desde, hasta) => supabase.from('turnos').select('id, profiles ( id, nombre, apellido, email )')
+      .eq('local_id', local.id).eq('barbero_id', permisos.barberoId!).not('cliente_id', 'is', null).order('id').range(desde, hasta))
+    : await todasLasFilas((desde, hasta) => supabase.from('membresias').select('id, profiles ( id, nombre, apellido, email )')
+      .eq('local_id', local.id).eq('rol', 'cliente').order('id').range(desde, hasta))
 
   // Una vez cada uno (un cliente con varios turnos aparece en varias filas).
   const porId = new Map<string, Persona>()

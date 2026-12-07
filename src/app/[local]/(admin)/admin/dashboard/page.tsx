@@ -4,13 +4,17 @@ import { notFound } from 'next/navigation'
 import { getProfile } from '@/lib/auth'
 import { getLocal, getPermisos } from '@/lib/local'
 import { rutaLocal } from '@/lib/local-datos'
-import { adminGetStats } from '@/app/actions/admin'
+import { adminGetStats, adminRecordatorios } from '@/app/actions/admin'
+import { Recordatorios } from '@/components/admin/Recordatorios'
 
 export default async function AdminDashboardPage({ params }: { params: Promise<{ local: string }> }) {
   const local = await getLocal((await params).local)
   if (!local) notFound()
   const [profile, stats, permisos] = await Promise.all([getProfile(), adminGetStats(local.slug), getPermisos(local.id)])
   if (!profile) return null
+  // Los recordatorios del próximo día con turnos (0025): solo quien ve los datos
+  // de los clientes. Si la lista no se puede leer, el inicio igual se muestra.
+  const recordatorios = permisos.operaPrivado ? await adminRecordatorios(local.slug).catch(() => null) : null
 
   return (
     <div className="flex flex-col gap-8 w-full">
@@ -34,6 +38,12 @@ export default async function AdminDashboardPage({ params }: { params: Promise<{
           </div>
         ))}
       </div>
+
+      {recordatorios && (recordatorios.fecha ? (
+        <Recordatorios cuando={recordatorios.cuando} turnos={recordatorios.turnos} />
+      ) : (
+        <p className="text-sm text-zinc-500 -mt-2">Recordatorios: no hay turnos en los próximos 7 días.</p>
+      ))}
 
       <div className="grid sm:grid-cols-2 gap-6">
         <Link href={rutaLocal(local.slug, '/admin/servicios')} className="group relative bg-zinc-900/50 hover:bg-zinc-900 border border-zinc-800 hover:border-zinc-600 rounded-2xl p-6 transition-all shadow-xl">
@@ -84,13 +94,13 @@ export default async function AdminDashboardPage({ params }: { params: Promise<{
       <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-6 shadow-xl">
         <h2 className="text-lg font-bold text-white mb-4">Perfil Administrador</h2>
         <dl className="grid sm:grid-cols-2 gap-4 text-sm">
-          <div>
+          <div className="min-w-0">
             <dt className="text-zinc-500 font-medium">Nombre</dt>
-            <dd className="text-zinc-200 mt-0.5 font-semibold">{profile.nombre} {profile.apellido}</dd>
+            <dd className="text-zinc-200 mt-0.5 font-semibold break-words">{profile.nombre} {profile.apellido}</dd>
           </div>
-          <div>
+          <div className="min-w-0">
             <dt className="text-zinc-500 font-medium">Email</dt>
-            <dd className="text-zinc-200 mt-0.5 font-semibold">{profile.email}</dd>
+            <dd className="text-zinc-200 mt-0.5 font-semibold break-all">{profile.email}</dd>
           </div>
         </dl>
       </div>

@@ -56,7 +56,7 @@ export default async function AdminLayout({ children, params }: { children: Reac
       </header>
 
       <main className="flex-1 flex flex-col relative">
-        <div className="relative z-10 p-6 md:p-10 w-full max-w-7xl mx-auto flex flex-col gap-8">
+        <div className="relative p-6 md:p-10 w-full max-w-7xl mx-auto flex flex-col gap-8">
           {children}
         </div>
       </main>

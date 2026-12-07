@@ -2,6 +2,8 @@
  * /<local>/mi-turno/<token> — el link propio de un turno (Fase 7b).
  *
  * Sin cuenta: el token es la llave. Muestra el turno y, según cómo esté:
+ *  - si falta la seña, cómo pagarla: Mercado Pago (un cobro nuevo), o el alias
+ *    para transferir y el WhatsApp del local para el comprobante;
  *  - cancelarlo, si falta más que el plazo que regía al reservar;
  *  - si ya pasó el plazo, el WhatsApp del local;
  *  - si se canceló, qué pasa con la seña;
@@ -17,8 +19,9 @@ import { getLocal } from '@/lib/local'
 import { whatsappLink } from '@/lib/local-datos'
 import { formatPrecio } from '@/lib/format'
 import { plazoEnPalabras } from '@/lib/turnos-datos'
-import { turnoPorLink, type TurnoPorLink } from '@/lib/turnos-servidor'
-import { CancelarTurno, ResenaDelTurno } from './Acciones'
+import { modoDeCobro } from '@/lib/cobros'
+import { linkDelTurno, turnoPorLink, type TurnoPorLink } from '@/lib/turnos-servidor'
+import { CancelarTurno, PagarSena, ResenaDelTurno } from './Acciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -85,6 +88,11 @@ export default async function MiTurnoPage({ params }: Props) {
   const activo = turno.estado !== 'cancelado'
   const mensajeAlLocal = `¡Hola! Tengo un turno el ${fecha} a las ${turno.hora} (${turno.servicio}) a nombre de ${turno.cliente}.`
 
+  // La seña que falta: cómo pagarla, con el método que eligió al reservar.
+  const faltaLaSena = turno.estado === 'pendiente' && turno.sena_estado === 'pendiente' && (turno.sena_monto ?? 0) > 0 && !turno.ya_paso
+  const modo = faltaLaSena ? await modoDeCobro(local) : null
+  const montoSena = formatPrecio(turno.sena_monto ?? 0)
+
   return (
     <div className="max-w-xl mx-auto flex flex-col gap-6">
       <div>
@@ -109,6 +117,51 @@ export default async function MiTurnoPage({ params }: Props) {
           <p className="text-sm text-zinc-400">Lo canceló el local.</p>
         )}
       </section>
+
+      {faltaLaSena && (
+        <section aria-label="La seña" className="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-5 sm:p-6 flex flex-col gap-3">
+          <h2 className="text-base font-bold text-white">Falta la seña para confirmarlo</h2>
+          {modo === 'muestra' ? (
+            <>
+              <p className="self-start rounded-full bg-amber-500/10 border border-amber-500/30 px-3 py-1 text-xs font-semibold text-amber-300">Es una muestra: no se cobra nada</p>
+              <p className="text-sm text-zinc-400">
+                En tu local, acá el cliente paga la seña de <span className="text-amber-400 font-bold">{montoSena}</span> con Mercado Pago y la plata te cae directo en tu cuenta.
+              </p>
+            </>
+          ) : turno.metodo_pago === 'mercadopago' && modo === 'online' ? (
+            <>
+              <p className="text-sm text-zinc-400">La seña es de <span className="text-amber-400 font-bold">{montoSena}</span>. Cuando Mercado Pago la aprueba, el turno queda confirmado solo.</p>
+              <PagarSena slug={local.slug} token={token} link={linkDelTurno(local.slug, token)} monto={montoSena} />
+              {local.aliasPago && (
+                <p className="text-xs text-zinc-500">
+                  ¿Preferís transferir? Alias <span className="font-mono text-zinc-300 break-all">{local.aliasPago}</span>, y le mandás el comprobante al local.
+                </p>
+              )}
+            </>
+          ) : (
+            <>
+              {turno.metodo_pago === 'mercadopago' && (
+                <p className="text-sm text-zinc-400">Este local no está cobrando con Mercado Pago ahora: la seña va por transferencia.</p>
+              )}
+              {local.aliasPago ? (
+                <>
+                  <p className="text-sm text-zinc-400">Transferí la seña de <span className="text-amber-400 font-bold">{montoSena}</span> al alias:</p>
+                  <p className="self-start max-w-full break-all bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-2 text-white font-mono text-sm">{local.aliasPago}</p>
+                  <p className="text-xs text-zinc-500">Mandale el comprobante al local por WhatsApp: cuando la recibe, el turno queda confirmado.</p>
+                </>
+              ) : (
+                <p className="text-sm text-zinc-400">El local te pasa los datos para transferir la seña de <span className="text-amber-400 font-bold">{montoSena}</span>.</p>
+              )}
+              {local.whatsapp && (
+                <a href={whatsappLink(local, `${mensajeAlLocal} Te mando el comprobante de la seña.`)} target="_blank" rel="noopener noreferrer"
+                  className="self-start bg-white hover:bg-zinc-200 text-zinc-950 text-sm font-bold px-5 py-2.5 rounded-lg">
+                  Mandar el comprobante por WhatsApp
+                </a>
+              )}
+            </>
+          )}
+        </section>
+      )}
 
       {activo && !turno.ya_paso && (
         turno.en_plazo ? (
