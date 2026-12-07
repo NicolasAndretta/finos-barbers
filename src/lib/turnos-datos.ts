@@ -9,9 +9,10 @@
  *    turnos con cuenta también los guardan; para los de antes, salen del perfil.
  *  - plazoDelTurno: si todavía se puede cancelar solo (falta más que el plazo
  *    que regía al reservar), en la hora del local.
+ *  - mensajeRecordatorio: el WhatsApp para recordarle el turno al cliente (0025).
  */
 
-import { ahoraEnZona } from '@/lib/horarios'
+import { ahoraEnZona, diaDeLaSemana, sumarDias } from '@/lib/horarios'
 
 type Persona = { nombre?: string | null; apellido?: string | null; email?: string | null } | null | undefined
 
@@ -111,4 +112,37 @@ export const ESTADO_SENA: Record<string, string> = {
 export function resenaVigente(completadoAt: string | null | undefined, ahora: Date = new Date()): boolean {
   if (!completadoAt) return false
   return ahora.getTime() - new Date(completadoAt).getTime() <= 14 * 86_400_000
+}
+
+const DIAS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado']
+
+/** "mañana", o "el lunes 8/12" si es más adelante. `hoy` va en la zona del local. */
+export function cuandoEsElTurno(fecha: string, hoy: string): string {
+  if (fecha === sumarDias(hoy, 1)) return 'mañana'
+  const [, m, d] = fecha.split('-')
+  return `el ${DIAS[diaDeLaSemana(fecha)]} ${Number(d)}/${Number(m)}`
+}
+
+/**
+ * El mensaje para recordarle el turno al cliente por WhatsApp (0025). Lo manda
+ * el local desde su celu: no sale nada solo. No lleva el link del turno (en la
+ * base queda solo su huella, y el link es la llave del cliente).
+ */
+export function mensajeRecordatorio(d: {
+  cliente: string
+  local: string
+  cuando: string
+  hora: string
+  servicio: string
+  profesional?: string
+  /** El monto, ya escrito ("$4.000"), si todavía falta la seña. */
+  senaPendiente?: string
+}): string {
+  const nombre = d.cliente.trim().split(/\s+/)[0] || ''
+  const con = d.profesional?.trim() ? ` con ${d.profesional.trim()}` : ''
+  return [
+    `¡Hola${nombre ? ` ${nombre}` : ''}! Te recuerdo tu turno en ${d.local} ${d.cuando} a las ${d.hora} (${d.servicio}${con}).`,
+    d.senaPendiente ? `Todavía falta la seña de ${d.senaPendiente} para confirmarlo.` : '',
+    'Si no podés venir, avisame por acá. ¡Te esperamos!',
+  ].filter(Boolean).join(' ')
 }

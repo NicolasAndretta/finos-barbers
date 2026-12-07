@@ -135,6 +135,7 @@ const FUNCIONES_REVISADAS = {
   'marcar_asistencia(p_turnos uuid[], p_marca text)': 'solo quien opera el local de cada turno, y solo turnos que ya empezaron',
   'cobrar_saldo_turno(p_turno uuid, p_cobrado boolean)': 'solo quien opera el local del turno',
   'confirmar_sena_manual(p_turno uuid)': 'solo quien opera el local del turno',
+  'marcar_recordado(p_turno uuid, p_recordado boolean)': 'solo quien opera el local del turno, y no en un turno cancelado (0025; lo prueba probar-recordatorios)',
   'marcar_sena_devuelta(p_turno uuid)': 'solo quien opera el local del turno, y solo una seña a devolver',
   // Las cuentas de la caja (0023). Lo prueba probar-escala.mjs.
   'resumen_de_caja(p_local uuid, p_desde date)': 'solo quien administra el local; si el plan no trae la caja, todo en cero: solo sumas',

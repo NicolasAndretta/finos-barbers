@@ -6,7 +6,8 @@ import { sendConfirmacionTurno, datosDelLocal } from '@/lib/resend'
 import { getLocal, localDeAccion } from '@/lib/local'
 import { refrescarLocales } from '@/lib/refrescar'
 import { ahoraEnZona, diaDeLaSemana, sumarDias } from '@/lib/horarios'
-import { clienteDelTurno } from '@/lib/turnos-datos'
+import { clienteDelTurno, cuandoEsElTurno, mensajeRecordatorio, whatsappDe } from '@/lib/turnos-datos'
+import { formatPrecio } from '@/lib/format'
 import { devolverSena } from '@/lib/cobros'
 import { createHash } from 'node:crypto'
 import { linkDelTurno, nuevoToken, trasCancelar, type SenaAlCancelar } from '@/lib/turnos-servidor'
@@ -630,4 +631,86 @@ export async function adminMarcarAsistencia(turnoIds: string[], marca: Asistenci
   if (error) return { error: error.message }
   refrescarLocales()
   return { success: true, marcados: Number(data ?? 0) }
+}
+
+// ─── Recordatorios por WhatsApp (0025) ───────────────────────────────────────
+
+export type TurnoParaRecordar = {
+  id: string
+  hora: string
+  cliente: string
+  servicio: string
+  profesional: string
+  /** Falta la seña: el mensaje lo dice. */
+  faltaLaSena: boolean
+  /** El link de WhatsApp al cliente con el mensaje escrito. Vacío si no dejó WhatsApp. */
+  whatsapp: string
+  recordado: boolean
+}
+
+/**
+ * Los turnos para recordar: los del próximo día con turnos, de mañana en
+ * adelante y hasta 7 días (un sábado, los del lunes). Sin los cancelados.
+ * Cada uno con su WhatsApp y el mensaje ya escrito: lo manda el local, desde
+ * su celu.
+ */
+export async function adminRecordatorios(slug: string): Promise<{ fecha: string | null; cuando: string; turnos: TurnoParaRecordar[] }> {
+  const local = await localDeAccion(slug)
+  await exigirPermiso(local, 'operaPrivado')
+  const supabase = await createClient()
+  const hoy = ahoraEnZona(local.zonaHoraria).fecha
+
+  const { data: proximo, error: errorDia } = await supabase
+    .from('turnos')
+    .select('fecha')
+    .eq('local_id', local.id)
+    .in('estado', ['pendiente', 'confirmado'])
+    .gt('fecha', hoy)
+    .lte('fecha', sumarDias(hoy, 7))
+    .order('fecha')
+    .limit(1)
+    .maybeSingle()
+  if (errorDia) throw new Error(`No se pudieron leer los turnos: ${errorDia.message}`)
+  if (!proximo) return { fecha: null, cuando: '', turnos: [] }
+
+  // Un día de un local: unos pocos cientos como mucho (el tope es por las dudas).
+  const { data, error } = await supabase
+    .from('turnos')
+    .select('id, hora, estado, sena_estado, sena_monto, recordado_at, cliente_id, cliente_nombre, cliente_telefono, cliente_email, profiles ( nombre, apellido, email ), barberos ( nombre ), servicios ( nombre )')
+    .eq('local_id', local.id)
+    .eq('fecha', proximo.fecha)
+    .in('estado', ['pendiente', 'confirmado'])
+    .order('hora')
+    .limit(500)
+  if (error) throw new Error(`No se pudieron leer los turnos: ${error.message}`)
+
+  const cuando = cuandoEsElTurno(proximo.fecha, hoy)
+  const uno = <T,>(v: T | T[] | null | undefined): T | undefined => (Array.isArray(v) ? v[0] : v ?? undefined)
+  const turnos = (data ?? []).map((t) => {
+    const cliente = clienteDelTurno(t)
+    const servicio = uno(t.servicios)?.nombre ?? 'tu turno'
+    const profesional = uno(t.barberos)?.nombre ?? ''
+    const hora = formatHora(t.hora)
+    const faltaLaSena = t.estado === 'pendiente' && t.sena_estado === 'pendiente' && Number(t.sena_monto ?? 0) > 0
+    const mensaje = mensajeRecordatorio({
+      cliente: cliente.nombre, local: local.nombreCorto, cuando, hora, servicio, profesional,
+      ...(faltaLaSena && { senaPendiente: formatPrecio(Number(t.sena_monto)) }),
+    })
+    return {
+      id: t.id, hora, cliente: cliente.nombre, servicio, profesional, faltaLaSena,
+      whatsapp: whatsappDe(cliente.telefono, mensaje),
+      recordado: Boolean(t.recordado_at),
+    }
+  })
+  return { fecha: proximo.fecha, cuando, turnos }
+}
+
+/** Anota que se le recordó el turno (o lo deshace). La base revisa el permiso (0025). */
+export async function adminMarcarRecordado(turnoId: string, recordado: boolean) {
+  await requireProfile()
+  if (!esId(turnoId)) return { error: 'Turno no encontrado' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('marcar_recordado', { p_turno: turnoId, p_recordado: recordado })
+  if (error) return { error: error.message }
+  return { success: true }
 }

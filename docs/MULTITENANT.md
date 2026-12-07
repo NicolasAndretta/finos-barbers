@@ -2027,3 +2027,28 @@ tres cosas. Rama `retoque/arreglos-del-pase`, sin migraciones. Pase:
   verde**. Capturas (el link con la seña por Mercado Pago y por transferencia, "Nueva Reserva", el
   detalle del calendario y la fila "No se pagó"; 6 anchos, Chromium y WebKit), con un control nuevo
   de que el modal no quede tapado: ninguna con algo que se salga ni tapado.
+
+### Recordatorios por WhatsApp (06/12/2026)
+
+La decisión 8 del roadmap (recordar el turno el día antes). El automático por mail necesita el
+dominio; esto anda hoy y sin costo. Rama `retoque/recordatorios` (sale de
+`retoque/arreglos-del-pase`). Pase: [`PASE-RECORDATORIOS.md`](./PASE-RECORDATORIOS.md).
+
+- **Migración 0025:** `turnos.recordado_at` y `marcar_recordado(turno, si)` (security definer; revisa
+  `puede_operar_privado`; un turno cancelado no se marca).
+- **`adminRecordatorios`** (`actions/admin.ts`): los turnos del próximo día con turnos, de mañana a
+  7 días (un sábado, los del lunes), sin cancelados. Cada uno con su link de WhatsApp (549…) y el
+  mensaje de `mensajeRecordatorio` (`turnos-datos.ts`): nombre, local, día, hora, servicio y con quién;
+  si falta la seña, lo dice. Nunca el link del turno.
+- **El inicio del panel** (solo con `operaPrivado`): `components/admin/Recordatorios.tsx`, con
+  "Recordar por WhatsApp", "✓ Recordado", "Mandar de nuevo" y "Deshacer". Si la lista no se puede
+  leer (por ejemplo, sin la 0025), el inicio se muestra igual, sin la lista.
+- **De paso:** en el inicio, un mail largo ensanchaba la grilla del perfil y se salía a 320 px.
+- **Prueba:** `probar-recordatorios.mjs` (nueva, en `npm run probar`): la lista (el próximo día con
+  turnos, sin cancelados ni otros días), el mensaje, el 549, sin WhatsApp, recordar y deshacer en la
+  base, quién puede marcar (un cliente no, sin sesión no, un cancelado no) y de 320 a 1920.
+  `probar-matriz` frenó `marcar_recordado` hasta anotarla revisada.
+- **Resultado:** tipos, lint y build en verde. `npm run probar`: **20 pruebas, 917 controles, todo en
+  verde**. Capturas de las dos ramas juntas (6 anchos, Chromium y WebKit): 64, ninguna con algo que
+  se salga ni tapado.
+
