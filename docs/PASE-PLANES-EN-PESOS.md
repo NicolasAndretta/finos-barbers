@@ -17,6 +17,9 @@ Rama `retoque/planes-en-pesos` (sale de `retoque/recordatorios`, que es el `main
 - **La app instalable de cada local** toma solo las páginas de su local (`scope: /roble`). Hasta
   acá tomaba todo el sitio: instalada una, los links a otros locales y a la página del producto se
   abrían adentro de ella.
+- **El WhatsApp de cada local:** cargado como lo dice cualquiera ("11 2345 6789"), la página
+  mostraba "+1123456789" y el botón abría un chat con un número de otro país. Ahora se guarda con
+  el 549 adelante, y los que ya están guardados se arreglan al mostrarse (no hace falta migración).
 
 ## El pase (Nico, 10 min, desde la compu de casa)
 
@@ -68,6 +71,8 @@ Si `main` se movió, el push falla sin romper nada: avisar.
   muestra de verdad para probar (borra lo de prueba).
 - En el celu, desinstalar la app vieja "FB" y volver a instalar Roble desde `/roble`: abrir un
   link a la página del producto ya no la abre adentro de la app de Roble.
+- `/roble`, abajo de todo: el WhatsApp se ve con el `+54 9` adelante y el botón abre el chat del
+  número de Roble.
 
 ## Si algo sale mal
 
@@ -86,8 +91,9 @@ La `0026` puede quedar: el código de antes no la usa (solo suma un plan, una co
 
 ## Verificado
 
-- `npm run probar`: **20 pruebas, 922 controles, todo en verde** (los planes: los 4 en la tabla,
+- `npm run probar`: **20 pruebas, 926 controles, todo en verde** (los planes: los 4 en la tabla,
   los 30 días al activar, que el dueño no los cambie; el producto: los precios en pesos, ninguno en
-  dólares).
+  dólares; la plataforma: el WhatsApp cargado "11 2345 6789" se guarda con el 549 y el botón va al
+  número argentino).
 - Capturas de la sección de planes en 320, 390, 768, 1024, 1280 y 1920, con Chromium y WebKit:
   `Desktop/Capturas-Proyectos/finos-barbers/planes-07-12/`.
