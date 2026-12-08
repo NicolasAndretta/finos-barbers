@@ -104,6 +104,30 @@ try {
   await roble.goto(`${APP}/roble`, { waitUntil: 'networkidle' })
   anotar((await roble.title()).includes('Roble') && (await roble.locator('meta[property="og:image"]').count()) === 0,
     'Roble sigue igual, sin la imagen del producto')
+  // El rebrief (08/12, opción C): Retoque en blanco y negro; Roble, en madera y con Bevan.
+  const marcaDe = (pg) => pg.evaluate(() => {
+    const c = document.querySelector('.marca-retoque')
+    const h1 = document.querySelector('h1')
+    return {
+      marca: Boolean(c),
+      acento: getComputedStyle(c ?? document.documentElement).getPropertyValue('--color-amber-400').trim(),
+      letra: h1 ? getComputedStyle(h1).fontFamily : '',
+      vetas: [...document.querySelectorAll('.bg-wood-texture')].some((el) => getComputedStyle(el).backgroundImage !== 'none'),
+    }
+  })
+  const deRetoque = await marcaDe(p)
+  anotar(deRetoque.marca && deRetoque.acento === '#f4f4f5' && !/bevan/i.test(deRetoque.letra) && !deRetoque.vetas,
+    'Retoque va en blanco y negro, sin vetas y con los títulos en Montserrat', JSON.stringify(deRetoque))
+  const deRoble = await marcaDe(roble)
+  anotar(!deRoble.marca && deRoble.acento === '#c79c64' && /bevan/i.test(deRoble.letra), 'y Roble sigue en madera, con Bevan', JSON.stringify(deRoble))
+  const login = await nuevaPagina(390)
+  await login.goto(`${APP}/login?local=roble`, { waitUntil: 'networkidle' })
+  const deLogin = await marcaDe(login)
+  const letraLogo = await login.locator('svg[role="img"] text').nth(1).evaluate((t) => t.style.fontFamily)
+  anotar(deLogin.marca && deLogin.acento === '#f4f4f5' && letraLogo.includes('--font-display'),
+    'el login también, y entrando desde Roble su logo conserva la letra', `${JSON.stringify(deLogin)} · ${letraLogo}`)
+  await login.context().close()
+
   for (const viejo of ['/reservar', '/tienda']) {
     const v = await fetch(`${APP}${viejo}`, { redirect: 'manual' })
     anotar(v.status === 308 && v.headers.get('location')?.endsWith(`/roble${viejo}`), `el link viejo ${viejo} sigue yendo a Roble`, `${v.status} ${v.headers.get('location')}`)

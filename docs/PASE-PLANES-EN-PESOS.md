@@ -1,4 +1,4 @@
-# Pase: los 4 planes en pesos, los 30 días gratis y la app de cada local
+# Pase: los 4 planes en pesos, los 30 días gratis, la app de cada local y el rebrief
 
 Rama `retoque/planes-en-pesos` (sale de `retoque/recordatorios`, que es el `main` publicado el
 07/12). Migración `0026`. Decidido por Nico el 07/12/2026.
@@ -20,6 +20,10 @@ Rama `retoque/planes-en-pesos` (sale de `retoque/recordatorios`, que es el `main
 - **El WhatsApp de cada local:** cargado como lo dice cualquiera ("11 2345 6789"), la página
   mostraba "+1123456789" y el botón abría un chat con un número de otro país. Ahora se guarda con
   el 549 adelante, y los que ya están guardados se arreglan al mostrarse (no hace falta migración).
+- **El rebrief (opción C, elegida el 08/12):** la página del producto, el login y la plataforma
+  pasan a blanco y negro: sin madera, sin vetas, titulares y logo de Retoque en Montserrat gruesa.
+  También el ícono y la imagen que se ve al compartir el link. Retoque no tiene color propio: el
+  color lo pone cada local. **Roble y los locales no cambian** (madera, Bevan, su acento).
 
 ## El pase (Nico, 10 min, desde la compu de casa)
 
@@ -73,6 +77,8 @@ Si `main` se movió, el push falla sin romper nada: avisar.
   link a la página del producto ya no la abre adentro de la app de Roble.
 - `/roble`, abajo de todo: el WhatsApp se ve con el `+54 9` adelante y el botón abre el chat del
   número de Roble.
+- El rebrief: `/` y `/login` en blanco y negro; `/roble` sigue en madera. Si el celu muestra la
+  versión vieja, recargar (o abrir en una pestaña de incógnito).
 
 ## Si algo sale mal
 
@@ -97,3 +103,7 @@ La `0026` puede quedar: el código de antes no la usa (solo suma un plan, una co
   número argentino).
 - Capturas de la sección de planes en 320, 390, 768, 1024, 1280 y 1920, con Chromium y WebKit:
   `Desktop/Capturas-Proyectos/finos-barbers/planes-07-12/`.
+- El rebrief: 7 páginas (producto, términos, login, login desde Roble, plataforma, ficha de una
+  muestra y Roble) en los mismos 6 anchos, con Chromium y WebKit: sin scroll de costado, el
+  producto en blanco y negro y sin vetas, el logo de Roble en su letra y Roble en madera.
+  `Desktop/Capturas-Proyectos/finos-barbers/rebrief-c-08-12/`.

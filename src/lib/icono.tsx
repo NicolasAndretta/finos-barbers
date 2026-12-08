@@ -20,7 +20,7 @@ export function iniciales(nombre: string): string {
     .join('')
 }
 
-export function dibujoIcono({ dim, iniciales, etiqueta }: { dim: number; iniciales: string; etiqueta: string }) {
+export function dibujoIcono({ dim, iniciales, etiqueta, color = '#f59e0b' }: { dim: number; iniciales: string; etiqueta: string; color?: string }) {
   const grande = dim > 200
   return (
     <div
@@ -37,7 +37,7 @@ export function dibujoIcono({ dim, iniciales, etiqueta }: { dim: number; inicial
     >
       <span
         style={{
-          color: '#f59e0b',
+          color,
           fontSize: Math.round(dim * 0.36),
           fontWeight: 900,
           fontFamily: 'Arial Black, Arial, sans-serif',

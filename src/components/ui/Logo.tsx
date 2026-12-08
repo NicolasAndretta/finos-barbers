@@ -92,7 +92,11 @@ export function Logo({
         fontSize="46"
         textLength="200"
         lengthAdjust="spacingAndGlyphs"
-        style={{ fontFamily: "var(--font-display), Georgia, serif" }}
+        // Retoque (fuera de un local) va en Montserrat gruesa desde el rebrief
+        // del 08/12; cada local, en la letra de su marca.
+        style={local
+          ? { fontFamily: "var(--font-display), Georgia, serif" }
+          : { fontFamily: "var(--font-body), Arial, sans-serif", fontWeight: 800 }}
       >
         {nombre}
       </text>
