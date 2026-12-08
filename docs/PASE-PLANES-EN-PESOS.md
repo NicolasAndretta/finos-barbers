@@ -24,6 +24,14 @@ Rama `retoque/planes-en-pesos` (sale de `retoque/recordatorios`, que es el `main
   pasan a blanco y negro: sin madera, sin vetas, titulares y logo de Retoque en Montserrat gruesa.
   También el ícono y la imagen que se ve al compartir el link. Retoque no tiene color propio: el
   color lo pone cada local. **Roble y los locales no cambian** (madera, Bevan, su acento).
+- **Los arreglos del recorrido de Delfi (08/12):**
+  - La portada de un local ofrece la tienda solo si tiene productos (una muestra nace en Premium,
+    y antes llevaba a una tienda vacía).
+  - En la ficha de una muestra, "Cómo se ve en cada plan" va arriba, pegado a "Para mostrarla", y
+    aclara que no es el plan que se paga (ese se elige al activarla).
+  - "Datos del local": el botón de guardar queda fijo abajo, siempre a la vista.
+  - El panel en el celu: el encabezado entra en un renglón; la cuenta y "Cerrar sesión" van al pie
+    del Menú.
 
 ## El pase (Nico, 10 min, desde la compu de casa)
 
@@ -97,7 +105,7 @@ La `0026` puede quedar: el código de antes no la usa (solo suma un plan, una co
 
 ## Verificado
 
-- `npm run probar`: **20 pruebas, 926 controles, todo en verde** (los planes: los 4 en la tabla,
+- `npm run probar`: **20 pruebas, 931 controles, todo en verde** (los planes: los 4 en la tabla,
   los 30 días al activar, que el dueño no los cambie; el producto: los precios en pesos, ninguno en
   dólares; la plataforma: el WhatsApp cargado "11 2345 6789" se guarda con el 549 y el botón va al
   número argentino).
@@ -107,3 +115,5 @@ La `0026` puede quedar: el código de antes no la usa (solo suma un plan, una co
   muestra y Roble) en los mismos 6 anchos, con Chromium y WebKit: sin scroll de costado, el
   producto en blanco y negro y sin vetas, el logo de Roble en su letra y Roble en madera.
   `Desktop/Capturas-Proyectos/finos-barbers/rebrief-c-08-12/`.
+- Los arreglos del recorrido, en los mismos 6 anchos con Chromium y WebKit (con una cuenta
+  comercial): `Desktop/Capturas-Proyectos/finos-barbers/arreglos-delfi-08-12/`.

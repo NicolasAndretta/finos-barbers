@@ -335,7 +335,7 @@ try {
   const pp = await nuevaPagina('celu')
   await entrar(pp, comercial)
   await pp.goto(`${APP}/plataforma/${SLUG}`, { waitUntil: 'networkidle' })
-  anotar((await texto(pp)).includes('plan: pro'), 'la ficha dice en qué plan se está mostrando')
+  anotar((await texto(pp)).includes('ahora se ve en pro'), 'la ficha dice en qué plan se está mostrando')
   await pp.getByRole('button', { name: 'Activar el local' }).click()
   await pp.getByRole('radiogroup', { name: 'El plan con el que arranca' }).getByRole('radio', { name: /^Básico/ }).click()
   await pp.getByRole('button', { name: 'Sí, activar' }).click()

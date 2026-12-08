@@ -44,6 +44,18 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
   // La muestra del producto (a ella lleva "/"): no se activa ni se archiva.
   const esLaDelProducto = local.slug === PRODUCTO.localPorDefecto
 
+  // En una muestra, el plan solo cambia lo que se ve (el que se paga se elige al
+  // activarla); en un local en uso, es lo que se cobra.
+  const seccionPlan = (
+    <Seccion titulo={local.estado === 'demo' ? 'Cómo se ve en cada plan' : `Plan: ${nombreDelPlan(local.plan)}`}>
+      {local.estado === 'activo' && local.gratisHasta && (() => {
+        const g = textoGratis(local.gratisHasta)
+        return <p className={`text-sm mb-3 ${g.termino ? 'text-zinc-400' : 'text-emerald-400'}`}>{g.texto.charAt(0).toUpperCase() + g.texto.slice(1)}.</p>
+      })()}
+      <CambiarPlan slug={local.slug} estado={local.estado} plan={local.plan} planes={opcionesDePlan} esAdmin={rol === 'admin'} />
+    </Seccion>
+  )
+
   return (
     <>
       <div className="flex flex-col gap-4">
@@ -87,6 +99,9 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
         </Seccion>
       )}
 
+      {/* En una muestra, el plan es para mostrar: va pegado a "Para mostrarla". */}
+      {local.estado === 'demo' && seccionPlan}
+
       {local.estado === 'demo' && !esLaDelProducto && (
         <Seccion titulo="Para activarla" detalle="Con el dueño al lado: revisan juntos lo de abajo, lo invitás, conecta su Mercado Pago desde su celular, y se activa.">
           <ul className="flex flex-col divide-y divide-zinc-900">
@@ -116,13 +131,7 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
         </Seccion>
       )}
 
-      <Seccion titulo={`Plan: ${nombreDelPlan(local.plan)}`}>
-        {local.estado === 'activo' && local.gratisHasta && (() => {
-          const g = textoGratis(local.gratisHasta)
-          return <p className={`text-sm mb-3 ${g.termino ? 'text-zinc-400' : 'text-emerald-400'}`}>{g.texto.charAt(0).toUpperCase() + g.texto.slice(1)}.</p>
-        })()}
-        <CambiarPlan slug={local.slug} estado={local.estado} plan={local.plan} planes={opcionesDePlan} esAdmin={rol === 'admin'} />
-      </Seccion>
+      {local.estado !== 'demo' && seccionPlan}
 
       <Seccion titulo="Estado">
         {esLaDelProducto ? (

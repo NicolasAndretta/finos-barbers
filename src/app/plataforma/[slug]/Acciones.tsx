@@ -376,7 +376,7 @@ export function CambiarPlan({ slug, estado, plan, planes, esAdmin }: { slug: str
       <p className="text-xs text-zinc-500">
         {enUso
           ? 'Es lo que se cobra. Si baja de plan, no se borra nada: se esconde lo que el plan nuevo no trae.'
-          : 'Para mostrársela al dueño en cada plan: lo que se ve cambia en el momento. El plan de verdad se elige al activarla.'}
+          : `Ahora se ve en ${actual?.nombre ?? plan}. Elegí otro para mostrarle al dueño qué trae cada uno: la página cambia en el momento. No es el plan que va a pagar: ese se elige al activarla.`}
       </p>
       <ElegirPlan planes={planes} elegido={elegido} onElegir={(p) => { setElegido(p); setAviso(null) }} nombre={enUso ? 'El plan del local' : 'Mostrarla en el plan'} />
       <div>

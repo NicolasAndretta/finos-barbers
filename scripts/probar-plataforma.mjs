@@ -201,6 +201,11 @@ try {
   anotar(home.includes('Esto es una muestra') && home.includes('Corte + barba') && home.includes('Tano'), 'la página muestra el cartel, los servicios y los profesionales')
   anotar((await robots(pv))?.includes('noindex'), 'y le pide a Google que no la indexe', String(await robots(pv)))
   anotar(await sinScrollDeCostado(pv), 'la página de la muestra, en el celu, sin scroll de costado')
+  anotar(!/ver tienda/i.test(home), 'nace en Premium, pero sin productos la portada no ofrece una tienda vacía')
+  await uno(`insert into public.productos (local_id, nombre, descripcion, precio, activo, stock) values ($1, 'Cera de prueba', 'x', 5000, true, 3) returning id`, [creado.id])
+  await pv.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
+  anotar(/ver tienda/i.test(await texto(pv)), 'con un producto cargado, sí')
+  await uno(`delete from public.productos where local_id = $1 returning id`, [creado.id])
 
   // Sin cuenta (Fase 7b): nombre, WhatsApp y mail.
   await pv.goto(`${APP}/${SLUG}/reservar`, { waitUntil: 'networkidle' })
