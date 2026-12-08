@@ -193,9 +193,9 @@ export async function quitarDueno(formData: FormData): Promise<{ error?: string 
 
 // ─── Estados ────────────────────────────────────────────────────────────────
 
-export type ResultadoActivar = { error?: string; borrados?: { turnos: number; pedidos: number; movimientos: number; clientes: number; resenas: number } }
+export type ResultadoActivar = { error?: string; borrados?: { turnos: number; pedidos: number; movimientos: number; clientes: number; resenas: number; gratis_hasta?: string } }
 
-const PLANES = ['basico', 'pro', 'premium']
+const PLANES = ['individual', 'basico', 'pro', 'premium']
 
 /** Activa con el plan elegido (Fase 7): la base revisa que entren sus profesionales. */
 export async function activarLocal(formData: FormData): Promise<ResultadoActivar> {

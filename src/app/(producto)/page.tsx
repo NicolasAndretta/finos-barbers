@@ -10,15 +10,16 @@
  * resuelven. Nada absoluto, nada comparativo, nada que el sistema no haga hoy.
  *
  * Los planes se leen de la tabla `planes` (getPlanes): qué trae cada uno y su
- * precio no se escriben acá. El precio se puede ocultar con
- * PRODUCTO.mostrarPrecios (oculto desde el 05/11/2026): en su lugar, la
- * muestra de 30 días gratis.
+ * precio (en pesos, 0026) no se escriben acá. El precio se puede ocultar con
+ * PRODUCTO.mostrarPrecios (visible desde el 07/12/2026). Los 30 días gratis se
+ * ven siempre.
  */
 
 import Link from 'next/link'
 import { getPlanes, type Plan } from '@/lib/planes'
 import { PRODUCTO, whatsappProducto } from '@/lib/producto'
 import { rutaLocal, type Capacidad } from '@/lib/local-datos'
+import { formatPrecio } from '@/lib/format'
 
 /** Cómo se dice cada cosa que trae un plan (lo que trae cada uno sale de la base). */
 const LO_QUE_TRAE: { capacidad: Capacidad; texto: string }[] = [
@@ -41,7 +42,19 @@ const EN_TODOS = [
 ]
 
 function profesionales(plan: Plan): string {
-  return plan.maxProfesionales === null ? 'Profesionales sin límite' : `Hasta ${plan.maxProfesionales} profesionales`
+  if (plan.maxProfesionales === null) return 'Profesionales sin límite'
+  return plan.maxProfesionales === 1 ? '1 profesional' : `Hasta ${plan.maxProfesionales} profesionales`
+}
+
+/**
+ * Un plan que trae lo mismo que el anterior y solo suma profesionales (el
+ * Básico, sobre el Individual): eso es lo que suma, dicho como algo que trae.
+ */
+function masProfesionales(plan: Plan, anterior: Plan): string | null {
+  if (plan.maxProfesionales === null || anterior.maxProfesionales === null) return null
+  const mas = plan.maxProfesionales - anterior.maxProfesionales
+  if (mas <= 0) return null
+  return mas === 1 ? 'Un profesional más, con su agenda y sus horarios' : `${mas} profesionales más, cada uno con su agenda`
 }
 
 function Tilde() {
@@ -273,27 +286,21 @@ export default async function PaginaDelProducto() {
             <Etiqueta>Planes</Etiqueta>
             <h2 className="font-display text-3xl sm:text-4xl text-white leading-tight">Elegí según tu barbería</h2>
             <p className="text-zinc-400 mt-4 leading-relaxed">
-              {PRODUCTO.mostrarPrecios ? (
-                'La muestra se arma con todo, y el plan lo elegís cuando la activamos.'
-              ) : (
-                <>
-                  Antes de elegir, te armamos la muestra con tu barbería y{' '}
-                  <span className="text-white font-semibold">la probás 30 días gratis.</span>
-                </>
-              )}{' '}
+              Antes de elegir, te armamos la muestra con tu barbería y{' '}
+              <span className="text-white font-semibold">la probás 30 días gratis.</span>{' '}
               Si después necesitás más, cambiás de plan sin perder nada.
             </p>
           </div>
-          <div className="grid md:grid-cols-3 gap-4 sm:gap-5 items-stretch">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5 items-stretch">
             {planes.map((plan, i) => {
               const anterior = planes[i - 1]
               const suma = LO_QUE_TRAE.filter((c) => plan[c.capacidad] && !(anterior && anterior[c.capacidad]))
               return (
-                <article key={plan.codigo} className="rounded-2xl bg-zinc-900/50 border border-white/10 p-6 md:p-5 lg:p-7 flex flex-col">
+                <article key={plan.codigo} className="rounded-2xl bg-zinc-900/50 border border-white/10 p-6 lg:p-5 xl:p-6 flex flex-col">
                   <h3 className="text-xl font-extrabold text-white">{plan.nombre}</h3>
                   {PRODUCTO.mostrarPrecios && (
                     <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5">
-                      <span className="font-display text-4xl md:text-3xl lg:text-4xl text-amber-400 whitespace-nowrap">u$s {plan.precioUsd}</span>
+                      <span className="font-display text-4xl lg:text-3xl xl:text-4xl text-amber-400 whitespace-nowrap">{formatPrecio(plan.precio)}</span>
                       <span className="text-zinc-500 text-sm whitespace-nowrap">por mes</span>
                     </p>
                   )}
@@ -303,7 +310,7 @@ export default async function PaginaDelProducto() {
                       {anterior ? `Todo lo del ${anterior.nombre}, más:` : 'Trae:'}
                     </p>
                     <ul className="flex flex-col gap-2.5">
-                      {(anterior ? [] : EN_TODOS).concat(suma.map((c) => c.texto)).map((texto) => (
+                      {(anterior ? [] : EN_TODOS).concat(suma.map((c) => c.texto), anterior && !suma.length ? [masProfesionales(plan, anterior)].filter((x): x is string => !!x) : []).map((texto) => (
                         <li key={texto} className="flex gap-2.5 text-sm text-zinc-200 leading-snug">
                           <Tilde />
                           <span>{texto}</span>
@@ -326,6 +333,11 @@ export default async function PaginaDelProducto() {
             })}
           </div>
           <p className="text-zinc-400 text-sm mt-6 leading-relaxed max-w-2xl">
+            {PRODUCTO.mostrarPrecios && (
+              <>
+                Precio de lanzamiento, por mes. <span className="text-zinc-200 font-semibold">Pagando el año, pagás 10 meses y usás 12.</span>{' '}
+              </>
+            )}
             Los turnos y los clientes son de tu barbería: los descargás cuando quieras desde tu panel.
           </p>
         </section>

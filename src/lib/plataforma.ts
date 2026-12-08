@@ -45,6 +45,8 @@ type FilaResumen = {
   duenos: number; duenos_detalle: DuenoDelLocal[] | null; mp_conectado: boolean; turnos_de_prueba: number | null
   muestra_hasta: string | null
   plan: ResumenLocal['plan']
+  /** Desde la 0026. Antes de correrla no viene. */
+  gratis_hasta?: string | null
 }
 
 /** Todos los locales, con lo que le falta a cada uno. Para quien no es del equipo, vacío. */
@@ -59,6 +61,7 @@ export const getResumenLocales = cache(async (): Promise<ResumenLocal[]> => {
     tieneWhatsapp: f.tiene_whatsapp, tieneDireccion: f.tiene_direccion,
     duenos: f.duenos, duenosDetalle: f.duenos_detalle, mpConectado: f.mp_conectado,
     turnosDePrueba: f.turnos_de_prueba, muestraHasta: f.muestra_hasta, plan: f.plan,
+    gratisHasta: f.gratis_hasta ?? null,
   }))
 })
 

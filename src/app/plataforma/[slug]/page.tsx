@@ -7,7 +7,7 @@
 
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import { getResumenLocales, loQueFalta, requireEquipo } from '@/lib/plataforma'
+import { getResumenLocales, loQueFalta, requireEquipo, textoGratis } from '@/lib/plataforma'
 import { RUBROS } from '@/lib/plantillas'
 import { urlPublica } from '@/lib/sitio'
 import { rutaLocal } from '@/lib/local-datos'
@@ -31,7 +31,7 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
   const { nueva, activado, cambio } = await searchParams
   // A la vez: el resumen, para quien no es del equipo, viene vacío.
   const [{ rol }, locales, planes] = await Promise.all([requireEquipo(`/plataforma/${slug}`), getResumenLocales(), getPlanes()])
-  const opcionesDePlan = planes.map((p) => ({ codigo: p.codigo, nombre: p.nombre, precioUsd: p.precioUsd, maxProfesionales: p.maxProfesionales }))
+  const opcionesDePlan = planes.map((p) => ({ codigo: p.codigo, nombre: p.nombre, precio: p.precio, maxProfesionales: p.maxProfesionales }))
   const nombreDelPlan = (codigo: string) => planes.find((p) => p.codigo === codigo)?.nombre ?? codigo
   const local = locales.find((l) => l.slug === slug)
   if (!local) notFound()
@@ -77,7 +77,7 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
 
       {activado !== undefined && local.estado === 'activo' && (
         <p role="status" className="text-sm rounded-lg px-4 py-3 border text-emerald-400 bg-emerald-500/10 border-emerald-500/20">
-          ¡Activado! Se borraron {Number(activado) || 0} turno(s) de prueba. Desde ahora: sin cartel de Muestra, Google la puede encontrar y salen los mails.
+          ¡Activado! Se borraron {Number(activado) || 0} turno(s) de prueba. Desde ahora: sin cartel de Muestra, Google la puede encontrar y salen los mails. Tiene 30 días gratis.
         </p>
       )}
 
@@ -117,6 +117,10 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
       )}
 
       <Seccion titulo={`Plan: ${nombreDelPlan(local.plan)}`}>
+        {local.estado === 'activo' && local.gratisHasta && (() => {
+          const g = textoGratis(local.gratisHasta)
+          return <p className={`text-sm mb-3 ${g.termino ? 'text-zinc-400' : 'text-emerald-400'}`}>{g.texto.charAt(0).toUpperCase() + g.texto.slice(1)}.</p>
+        })()}
         <CambiarPlan slug={local.slug} estado={local.estado} plan={local.plan} planes={opcionesDePlan} esAdmin={rol === 'admin'} />
       </Seccion>
 

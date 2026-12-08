@@ -18,7 +18,7 @@ import { esAcento, type Acento } from '@/lib/acentos'
 export type Capacidad = 'cuentasProfesionales' | 'senas' | 'resenas' | 'reportes' | 'tienda' | 'finanzas' | 'exportar'
 
 export type PlanDelLocal = {
-  codigo: 'basico' | 'pro' | 'premium'
+  codigo: 'individual' | 'basico' | 'pro' | 'premium'
   nombre: string
   /** null: sin límite */
   maxProfesionales: number | null

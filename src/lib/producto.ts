@@ -25,8 +25,10 @@ export const PRODUCTO = {
    *
    * Apagado el 05/11/2026 (Nico): el precio sale de la prueba con las primeras
    * barberías, y probablemente en pesos.
+   * Prendido el 07/12/2026 (Nico): los 4 planes en pesos, precio de lanzamiento
+   * (migración 0026). Los 30 días gratis se ven igual.
    */
-  mostrarPrecios: false,
+  mostrarPrecios: true,
   /**
    * El WhatsApp del producto, con código de país y sin el "+" ni espacios
    * (ej.: '5491122334455'). Vacío: la página no muestra el botón de contacto
