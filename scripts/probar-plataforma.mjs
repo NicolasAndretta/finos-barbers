@@ -227,8 +227,8 @@ try {
   await pc.fill('#whatsapp', '123')
   await pc.getByRole('button', { name: 'Guardar los datos' }).click()
   await alerta(pc).waitFor({ timeout: 30_000 })
-  anotar((await alerta(pc).innerText()).includes('código de país'), 'un WhatsApp mal cargado no se guarda')
-  await pc.fill('#whatsapp', '5491123456789')
+  anotar((await alerta(pc).innerText()).includes('código de área'), 'un WhatsApp mal cargado no se guarda')
+  await pc.fill('#whatsapp', '11 2345 6789')
   await pc.fill('#direccion', 'Av. Prueba 123')
   await pc.fill('#ciudad', 'Mataderos')
   await pc.fill('#lema', 'Cortes de barrio, bien hechos.')
@@ -236,8 +236,12 @@ try {
   await pc.getByText('Datos guardados').waitFor({ timeout: 30_000 })
   const conDatos = await localPorSlug(SLUG)
   anotar(conDatos.direccion === 'Av. Prueba 123' && conDatos.ciudad === 'Mataderos' && conDatos.estado === 'demo', 'se guardan (y el estado no cambia)')
+  anotar(conDatos.whatsapp === '5491123456789', 'el WhatsApp cargado "11 2345 6789" se guarda con el 549 adelante', conDatos.whatsapp)
   await pv.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
   anotar((await texto(pv)).includes('Av. Prueba 123') && (await texto(pv)).includes('Cortes de barrio'), 'la página ya los muestra')
+  const linksWa = await pv.locator('a[href*="wa.me/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+  anotar(linksWa.length > 0 && linksWa.every((h) => h.startsWith('https://wa.me/5491123456789')) && (await texto(pv)).includes('+54 9 11 2345-6789'),
+    'y el botón de WhatsApp va al número argentino (no a uno de otro país)', linksWa.join(' '))
 
   // ─── 4. Invitar al dueño (mail nuevo) ─────────────────────────────────────
   titulo('4. Invitar al dueño con un mail nuevo')

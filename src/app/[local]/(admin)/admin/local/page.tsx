@@ -79,7 +79,7 @@ export default function DatosDelLocalPage() {
         <Seccion titulo="Dónde está y cómo se contactan">
           <Campo etiqueta="Dirección" nombre="direccion" inicial={local.direccion} max={120} />
           <Campo etiqueta="Barrio o ciudad" nombre="ciudad" inicial={local.ciudad} max={80} />
-          <Campo etiqueta="WhatsApp (con código de país y de área)" nombre="whatsapp" inicial={local.whatsapp} tipo="tel" ejemplo="5491123456789" />
+          <Campo etiqueta="WhatsApp (con código de área)" nombre="whatsapp" inicial={local.whatsapp} tipo="tel" ejemplo="11 2345 6789" />
           <Campo etiqueta="Mail" nombre="email" inicial={local.email} tipo="email" />
           <div className="sm:col-span-2">
             <label className={etiquetaCls} htmlFor="whatsapp_mensaje">Mensaje que se carga al tocar el botón de WhatsApp</label>
