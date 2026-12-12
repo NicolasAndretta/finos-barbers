@@ -28,6 +28,10 @@ type Turno = {
   cancelado_por: string | null
   cancelacion_horas: number | null
   mp_payment_id: string | null
+  /** Le llegó el recordatorio por mail (0027). */
+  recordatorio_mail_at: string | null
+  /** Tocó "Sí, voy" en el recordatorio (0027). */
+  asistencia_confirmada_at: string | null
   cliente_id: string | null
   cliente_nombre: string | null
   cliente_telefono: string | null
@@ -348,6 +352,9 @@ export default function AdminTurnosPage() {
                         {turno.cobrado_at && (
                           <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-sky-500/10 text-sky-300 border-sky-500/20">Cobrado</span>
                         )}
+                        {activo && !vino && !turno.no_vino && turno.asistencia_confirmada_at && (
+                          <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold border bg-emerald-500/10 text-emerald-300 border-emerald-500/20">Confirmó que viene</span>
+                        )}
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-sm">
@@ -379,6 +386,9 @@ export default function AdminTurnosPage() {
                           )}
                           {cliente.email}
                         </p>
+                      )}
+                      {activo && !plazo.yaPaso && turno.recordatorio_mail_at && !turno.asistencia_confirmada_at && (
+                        <p className="mt-1 text-xs text-zinc-500">Le llegó el recordatorio por mail.</p>
                       )}
 
                       {/* Seña / método de pago */}

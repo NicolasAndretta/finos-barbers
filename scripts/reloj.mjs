@@ -2,8 +2,9 @@
  * scripts/reloj.mjs
  *
  * El reloj de la base (pg_cron, desde la migración 0015): qué tareas tiene
- * programadas, cómo salieron las últimas veces que corrieron, y qué muestras
- * vencen pronto. Solo lee: se puede correr en producción sin --produccion.
+ * programadas, cómo salió la última vez de cada una, si el recordatorio por
+ * mail (0027) está prendido y qué contestó la app, y qué muestras vencen
+ * pronto. Solo lee: se puede correr en producción sin --produccion.
  *
  * ─── Uso ─────────────────────────────────────────────────────────────────────
  *   node scripts/reloj.mjs
@@ -28,15 +29,36 @@ try {
     if (!tareas.length) console.log('  (no hay tareas programadas)')
     for (const t of tareas) console.log(`  ${t.active ? '✓' : '⏸'} ${t.jobname}  (${t.schedule}, en UTC)`)
 
+    // La última vez de cada tarea (los recordatorios corren cada 10 minutos: si
+    // se listaran todas juntas, taparían a las de una vez por noche).
     const { rows: corridas } = await cliente.query(`
-      select j.jobname, d.status, d.return_message,
-             to_char(d.start_time at time zone 'America/Argentina/Buenos_Aires', 'DD/MM HH24:MI') as cuando
+      select distinct on (j.jobname) j.jobname, d.status, d.return_message,
+             to_char(d.start_time at time zone 'America/Argentina/Buenos_Aires', 'DD/MM HH24:MI') as cuando,
+             (select count(*) from cron.job_run_details x
+               where x.jobid = j.jobid and x.status <> 'succeeded' and x.start_time > now() - interval '1 day') as fallas
         from cron.job_run_details d join cron.job j on j.jobid = d.jobid
-       order by d.start_time desc limit 5`)
-    console.log('\n  Las últimas veces que corrió:')
-    if (!corridas.length) console.log('    (todavía no corrió ninguna: la primera es esta noche a las 3)')
+       order by j.jobname, d.start_time desc`)
+    console.log('\n  La última vez que corrió cada una:')
+    if (!corridas.length) console.log('    (todavía no corrió ninguna)')
     for (const c of corridas) {
-      console.log(`    ${c.status === 'succeeded' ? '✓' : '✗'} ${c.cuando}  ${c.jobname}  ${c.return_message ?? ''}`)
+      const fallas = Number(c.fallas) ? `  (${c.fallas} con error en las últimas 24 horas)` : ''
+      console.log(`    ${c.status === 'succeeded' ? '✓' : '✗'} ${c.cuando}  ${c.jobname}  ${c.return_message ?? ''}${fallas}`)
+    }
+
+    // El recordatorio por mail (0027): prendido o apagado, y qué contestó la app.
+    const [{ hayRecordatorios }] = (await cliente.query(
+      `select to_regprocedure('public.prender_recordatorios(text)') is not null as "hayRecordatorios"`)).rows
+    if (hayRecordatorios) {
+      const { rows: [dir] } = await cliente.query(`select decrypted_secret as url from vault.decrypted_secrets where name = 'recordatorios_url'`)
+      console.log(`\n  El recordatorio por mail: ${dir ? `PRENDIDO → ${dir.url}/api/recordatorios` : 'APAGADO (se prende con prender_recordatorios, ver docs/PASE-PLANES-EN-PESOS.md)'}`)
+      if (dir) {
+        const { rows: respuestas } = await cliente.query(`
+          select status_code, left(coalesce(content, error_msg, ''), 120) as que,
+                 to_char(created at time zone 'America/Argentina/Buenos_Aires', 'DD/MM HH24:MI') as cuando
+            from net._http_response order by created desc limit 3`)
+        if (!respuestas.length) console.log('    (la app todavía no contestó ninguna vez: la base le pide cada 10 minutos)')
+        for (const r of respuestas) console.log(`    ${r.status_code === 200 ? '✓' : '✗'} ${r.cuando}  ${r.status_code ?? 'sin respuesta'}  ${r.que}`)
+      }
     }
 
     const { rows: vencen } = await cliente.query(`

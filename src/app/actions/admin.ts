@@ -80,6 +80,8 @@ export async function adminGetTurnos(slug: string, filters?: {
       cancelacion_horas,
       devolucion_detalle,
       mp_payment_id,
+      recordatorio_mail_at,
+      asistencia_confirmada_at,
       cliente_id,
       cliente_nombre,
       cliente_telefono,
@@ -646,6 +648,10 @@ export type TurnoParaRecordar = {
   /** El link de WhatsApp al cliente con el mensaje escrito. Vacío si no dejó WhatsApp. */
   whatsapp: string
   recordado: boolean
+  /** Ya le llegó el recordatorio por mail (0027). */
+  porMail: boolean
+  /** Tocó "Sí, voy" en el mail (0027): no hace falta escribirle. */
+  confirmo: boolean
 }
 
 /**
@@ -676,7 +682,7 @@ export async function adminRecordatorios(slug: string): Promise<{ fecha: string 
   // Un día de un local: unos pocos cientos como mucho (el tope es por las dudas).
   const { data, error } = await supabase
     .from('turnos')
-    .select('id, hora, estado, sena_estado, sena_monto, recordado_at, cliente_id, cliente_nombre, cliente_telefono, cliente_email, profiles ( nombre, apellido, email ), barberos ( nombre ), servicios ( nombre )')
+    .select('id, hora, estado, sena_estado, sena_monto, recordado_at, recordatorio_mail_at, asistencia_confirmada_at, cliente_id, cliente_nombre, cliente_telefono, cliente_email, profiles ( nombre, apellido, email ), barberos ( nombre ), servicios ( nombre )')
     .eq('local_id', local.id)
     .eq('fecha', proximo.fecha)
     .in('estado', ['pendiente', 'confirmado'])
@@ -700,6 +706,8 @@ export async function adminRecordatorios(slug: string): Promise<{ fecha: string 
       id: t.id, hora, cliente: cliente.nombre, servicio, profesional, faltaLaSena,
       whatsapp: whatsappDe(cliente.telefono, mensaje),
       recordado: Boolean(t.recordado_at),
+      porMail: Boolean(t.recordatorio_mail_at),
+      confirmo: Boolean(t.asistencia_confirmada_at),
     }
   })
   return { fecha: proximo.fecha, cuando, turnos }

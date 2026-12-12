@@ -41,6 +41,9 @@ const REVISADOS = {
   'src/app/actions/mi-turno.ts#cancelarPorLink': 'cancelar con el link de un turno: cancelar_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
   'src/app/actions/mi-turno.ts#pagarSenaPorLink': 'pagar la seña con el link de un turno (06/12): antes se revisa que el turno sea del local de la página; lee el mail y guarda el cobro de ESE turno (eq id y eq local_id)',
   'src/app/actions/mi-turno.ts#dejarResenaPorLink': 'reseña con el link de un turno: dejar_resena_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
+  'src/app/actions/mi-turno.ts#confirmarAsistenciaPorLink': 'el "Sí, voy" del recordatorio (0027): confirmar_asistencia_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
+  // El recordatorio por mail (0027): lo pide el reloj de la base con su llave.
+  'src/lib/recordatorios.ts#mandarRecordatorios': 'tomar_recordatorios (solo el servidor) revisa la llave del reloj y toma los turnos de TODOS los locales activos a propósito: cada mail sale con los datos de SU turno y de SU local (se compara el local_id); recordatorio_no_salio devuelve a la cola solo los ids que se tomaron',
   'src/lib/turnos-servidor.ts#turnoPorLink': 'la página del link de un turno: turno_por_link busca por la huella del token (no se puede listar); la página compara el local',
   'src/lib/turnos-servidor.ts#trasCancelar': 'después de cancelar: lee el turno de UN local (eq id y eq local_id) para el mail',
   'src/app/[local]/(tienda)/checkout/success/page.tsx#SuccessPage': 'estado de un pedido que pudo ser sin cuenta: solo id y estado, de un pedido de ESTE local (eq local_id)',

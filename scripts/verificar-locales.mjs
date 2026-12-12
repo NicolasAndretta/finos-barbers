@@ -65,6 +65,8 @@ const UNICOS_PERMITIDOS = [
   'turnos_no_overlap_idx',
   // 0020: la huella del link de un turno es única en toda la base (cada link abre un solo turno).
   'turnos_link_huella_idx',
+  // 0027: lo mismo con el link del mail de recordatorio.
+  'turnos_recordatorio_huella_idx',
   // 0021: un movimiento de caja por turno y concepto. El turno ya es de un solo local.
   'transacciones_turno_concepto_idx',
 ]

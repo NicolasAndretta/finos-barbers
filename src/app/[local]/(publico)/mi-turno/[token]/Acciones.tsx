@@ -1,15 +1,15 @@
 'use client'
 
 /**
- * Los botones de la página del link de un turno: pagar la seña que falta,
- * cancelar (dentro del plazo) y dejar la reseña (cuando el local marcó que
- * vino). La base revisa todo igual:
+ * Los botones de la página del link de un turno: confirmar que va (el
+ * recordatorio, 0027), pagar la seña que falta, cancelar (dentro del plazo) y
+ * dejar la reseña (cuando el local marcó que vino). La base revisa todo igual:
  * esto solo arma el pedido y muestra la respuesta.
  */
 
-import React, { useState, useTransition } from 'react'
+import React, { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { cancelarPorLink, dejarResenaPorLink, pagarSenaPorLink } from '@/app/actions/mi-turno'
+import { cancelarPorLink, confirmarAsistenciaPorLink, dejarResenaPorLink, pagarSenaPorLink } from '@/app/actions/mi-turno'
 import { guardarLinkDelTurno } from '@/components/client/LinkDelTurno'
 import { Confirmacion } from '@/components/ui/Confirmacion'
 import { Spinner } from '@/components/ui/Spinner'
@@ -22,13 +22,54 @@ const conToken = (slug: string, token: string, extra: Record<string, string> = {
   return fd
 }
 
-export function CancelarTurno({ slug, token, plazo, conSena, whatsappDelLocal }: {
+/**
+ * "Sí, voy" (0027): llega desde el botón del mail de recordatorio. Pide un
+ * toque más a propósito: algunos correos abren los links solos para revisarlos,
+ * y eso no tiene que contar como que el cliente confirmó.
+ */
+export function ConfirmarQueVoy({ slug, token }: { slug: string; token: string }) {
+  const router = useRouter()
+  const [error, setError] = useState('')
+  const [pendiente, startTransition] = useTransition()
+
+  const confirmar = () => startTransition(async () => {
+    setError('')
+    const r = await confirmarAsistenciaPorLink(conToken(slug, token))
+    if (r.error) {
+      setError(r.error)
+      return
+    }
+    router.refresh()
+  })
+
+  return (
+    <section aria-label="Confirmar que venís" className="bg-emerald-500/5 border border-emerald-500/20 rounded-2xl p-5 sm:p-6 flex flex-col gap-3">
+      <h2 className="text-base font-bold text-white">¿Venís?</h2>
+      <p className="text-sm text-zinc-400">Confirmalo y el local ya sabe que te espera.</p>
+      <button type="button" onClick={confirmar} disabled={pendiente}
+        className="self-start text-sm font-bold text-zinc-950 bg-white hover:bg-zinc-200 disabled:opacity-60 px-5 py-2.5 rounded-lg cursor-pointer flex items-center gap-2">
+        {pendiente && <Spinner className="w-4 h-4 text-zinc-950" />}Sí, voy
+      </button>
+      {error && <p className="text-sm text-red-400" role="alert">{error}</p>}
+    </section>
+  )
+}
+
+export function CancelarTurno({ slug, token, plazo, conSena, whatsappDelLocal, abierto = false }: {
   slug: string; token: string; plazo: string; conSena: boolean; whatsappDelLocal: string
+  /** Llega desde "No puedo ir" del recordatorio: la pregunta ya está abierta. */
+  abierto?: boolean
 }) {
   const router = useRouter()
-  const [confirmando, setConfirmando] = useState(false)
+  const [confirmando, setConfirmando] = useState(abierto)
   const [error, setError] = useState<{ texto: string; fueraDePlazo: boolean } | null>(null)
   const [pendiente, startTransition] = useTransition()
+  const caja = useRef<HTMLDivElement>(null)
+
+  // Desde "No puedo ir", en el celu la pregunta puede quedar abajo: se la trae a la vista.
+  useEffect(() => {
+    if (abierto) caja.current?.scrollIntoView({ block: 'center' })
+  }, [abierto])
 
   const cancelar = () => startTransition(async () => {
     const r = await cancelarPorLink(conToken(slug, token))
@@ -41,7 +82,7 @@ export function CancelarTurno({ slug, token, plazo, conSena, whatsappDelLocal }:
   })
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={caja} className="flex flex-col gap-3">
       {!confirmando ? (
         <div className="flex flex-col gap-2">
           <button type="button" onClick={() => setConfirmando(true)}

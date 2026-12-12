@@ -2,8 +2,9 @@
  * src/lib/resend.ts
  *
  * Cliente de Resend y funciones de envío de correo: los de los turnos (al
- * cliente) y el aviso al equipo cuando entra un pedido de baja o de
- * arrepentimiento.
+ * cliente), el recordatorio 24 horas antes (0027, lo dispara el reloj de la
+ * base: ver src/lib/recordatorios.ts) y el aviso al equipo cuando entra un
+ * pedido de baja o de arrepentimiento.
  *
  * Cada mail sale con el nombre del local del turno (Fase 6: hasta ahí decían
  * "Roble Barbería" para cualquier local), y solo si el local está ACTIVO: en
@@ -48,17 +49,23 @@ function motivoParaNoEnviar(datos: DatosTurno): string | null {
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
 /**
- * La dirección del remitente; el nombre que se ve es el del local.
- * ⚠️ Este dominio no existe: los envíos de verdad necesitan el dominio de
- * Retoque (retoque.com.ar, todavía sin comprar) verificado en Resend, y
- * cambiarlo acá.
+ * La dirección del remitente; el nombre que se ve es el del local. Sale de
+ * MAIL_REMITENTE (por ejemplo turnos@retoque.com.ar), que tiene que ser de un
+ * dominio verificado en Resend.
+ * ⚠️ Mientras no esté (el dominio de Retoque todavía no se compró), se usa
+ * esta, que no existe: Resend no entrega nada. Los recordatorios, en cambio,
+ * ni se intentan sin MAIL_REMITENTE (ver motivoParaNoRecordar).
  */
-const DIRECCION_REMITENTE = 'turnos@roblebarberia.com.ar'
+const DIRECCION_POR_DEFECTO = 'turnos@roblebarberia.com.ar'
+
+function direccionRemitente(): string {
+  return process.env.MAIL_REMITENTE?.trim() || DIRECCION_POR_DEFECTO
+}
 
 /** "El Tano" <turnos@...>, sin los caracteres que romperían el encabezado del mail. */
 function remitente(negocio: string): string {
   const nombre = negocio.replace(/["<>\r\n]/g, '').trim() || PRODUCTO.nombre
-  return `${nombre} <${DIRECCION_REMITENTE}>`
+  return `${nombre} <${direccionRemitente()}>`
 }
 
 export interface DatosTurno {
@@ -186,6 +193,82 @@ export async function sendCancelacionTurno(datos: DatosTurno): Promise<Resultado
     return { ok: true, id: data!.id }
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'No se pudo mandar el mail.' }
+  }
+}
+
+// ─── El recordatorio, 24 horas antes (0027) ──────────────────────────────────
+
+/** Lo que lleva el mail de recordatorio de un turno. */
+export interface DatosRecordatorio {
+  /** El turno: sirve para saber cuáles salieron. */
+  id: string
+  /** El nombre del local (va como remitente y en el encabezado). */
+  negocio: string
+  /** Cómo se llama quien atiende en este rubro ("Barbero", "Manicura"...). */
+  profesional: string
+  nombreCliente: string
+  emailCliente: string
+  nombreBarbero: string
+  servicio: string
+  /** "hoy" o "mañana". */
+  cuando: string
+  /** "sábado 13/12/2026" */
+  fecha: string
+  /** "10:30" */
+  hora: string
+  /** El link del turno, con "Voy" ya elegido. */
+  linkVoy: string
+  /** El link del turno, con "No puedo ir" ya elegido. */
+  linkNoPuedo: string
+  /** Si todavía se puede cancelar desde el link. */
+  enPlazo: boolean
+  /** Hasta cuándo se puede cancelar desde el link ("2 horas antes"). */
+  plazo: string
+  /** El monto ya escrito ("$4.000"), si todavía falta la seña. */
+  senaPendiente?: string
+}
+
+/**
+ * Por qué no se pueden mandar los recordatorios, o null si se puede. A
+ * diferencia de los otros mails, sin MAIL_REMITENTE ni se intentan: hasta que
+ * el dominio esté verificado en Resend no llegaría ninguno, y cada intento
+ * gasta uno de los tres que tiene cada turno.
+ */
+export function motivoParaNoRecordar(): string | null {
+  if (!process.env.RESEND_API_KEY) return 'Falta RESEND_API_KEY.'
+  if (!process.env.MAIL_REMITENTE?.trim()) return 'Falta MAIL_REMITENTE (el mail de un dominio verificado en Resend).'
+  return null
+}
+
+export type ResultadoRecordatorios = { salieron: string[]; fallaron: { id: string; error: string }[] }
+
+/**
+ * Manda los recordatorios en un solo pedido a Resend (hasta 100, el tope de
+ * Resend y el de tomar_recordatorios). Si Resend rechaza uno (un mail mal
+ * escrito), los demás salen igual: "permissive". Devuelve qué turnos salieron
+ * y cuáles no. No tira.
+ */
+export async function sendRecordatorios(lista: DatosRecordatorio[]): Promise<ResultadoRecordatorios> {
+  if (lista.length === 0) return { salieron: [], fallaron: [] }
+  const todosMal = (error: string): ResultadoRecordatorios => ({ salieron: [], fallaron: lista.map((d) => ({ id: d.id, error })) })
+  const motivo = motivoParaNoRecordar()
+  if (motivo) return todosMal(motivo)
+
+  try {
+    const { data, error } = await resend.batch.send(lista.map((d) => ({
+      from: remitente(d.negocio),
+      to: d.emailCliente,
+      subject: `Recordatorio: ${d.cuando} a las ${d.hora} tenés turno`,
+      html: buildRecordatorioHtml(d),
+    })), { batchValidation: 'permissive' })
+    if (error) return todosMal(error.message)
+    const errores = new Map((data?.errors ?? []).map((e) => [e.index, e.message]))
+    return {
+      salieron: lista.filter((_, i) => !errores.has(i)).map((d) => d.id),
+      fallaron: lista.flatMap((d, i) => (errores.has(i) ? [{ id: d.id, error: errores.get(i) ?? 'Resend no lo aceptó.' }] : [])),
+    }
+  } catch (err) {
+    return todosMal(err instanceof Error ? err.message : 'No se pudieron mandar los recordatorios.')
   }
 }
 
@@ -367,6 +450,98 @@ function buildCancelacionHtml(datos: DatosTurno): string {
             <td style="background:#f4f4f5;padding:20px 40px;text-align:center;border-top:1px solid #e4e4e7;">
               <p style="margin:0;color:#a1a1aa;font-size:12px;">
                 © ${new Date().getFullYear()} ${escapeHtml(datos.negocio)} · Este correo fue generado automáticamente.
+              </p>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
+`
+}
+
+function buildRecordatorioHtml(d: DatosRecordatorio): string {
+  const nombre = d.nombreCliente.trim().split(/\s+/)[0] || ''
+  const sena = d.senaPendiente
+    ? `
+              <p style="margin:24px 0 0;padding:16px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#78350f;font-size:14px;line-height:1.6;">
+                <strong>Todavía falta la seña de ${escapeHtml(d.senaPendiente)}.</strong> Sin la seña, el turno no queda confirmado. En el link de tu turno ves cómo pagarla.
+              </p>`
+    : ''
+  const siNoPuede = d.enPlazo
+    ? `Si no podés venir, tocá «No puedo ir» y cancelalo: el horario queda libre para otra persona. Se puede cancelar hasta ${escapeHtml(d.plazo)}.`
+    : 'Si no podés venir, avisale al local: ya pasó el plazo para cancelarlo desde el link. Tocá «No puedo ir» y te dejamos su WhatsApp.'
+  return `
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recordatorio de tu turno</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:40px 16px;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,.08);">
+
+          <!-- Cabecera -->
+          <tr>
+            <td style="background:#18181b;padding:32px 40px;text-align:center;">
+              <h1 style="margin:0;color:#ffffff;font-size:24px;font-weight:700;letter-spacing:-0.5px;">
+                ${escapeHtml(d.negocio)}
+              </h1>
+            </td>
+          </tr>
+
+          <!-- Cuerpo -->
+          <tr>
+            <td style="padding:40px 32px;">
+              <h2 style="margin:0 0 8px;font-size:20px;color:#18181b;">
+                Te esperamos ${escapeHtml(d.cuando)}
+              </h2>
+              <p style="margin:0 0 32px;color:#71717a;font-size:15px;line-height:1.6;">
+                Hola${nombre ? ` <strong>${escapeHtml(nombre)}</strong>` : ''}, te recordamos tu turno. ¿Venís?
+              </p>
+
+              <!-- Tarjeta de detalles -->
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f9f9;border-radius:8px;border:1px solid #e4e4e7;">
+                <tr><td style="padding:24px;">
+                  ${buildDetalleRow('📅 Fecha', d.fecha)}
+                  ${buildDetalleRow('🕐 Hora', d.hora)}
+                  ${d.nombreBarbero ? buildDetalleRow(`✂️ ${d.profesional}`, d.nombreBarbero) : ''}
+                  ${buildDetalleRow('💈 Servicio', d.servicio)}
+                </td></tr>
+              </table>
+              ${sena}
+
+              <!-- Los dos botones, uno abajo del otro: lado a lado no entran en un celu de 320 -->
+              <table width="100%" cellpadding="0" cellspacing="0" style="max-width:320px;margin:32px auto 0;">
+                <tr>
+                  <td style="padding:0 0 12px;">
+                    <a href="${escapeHtml(d.linkVoy)}" style="display:block;text-align:center;white-space:nowrap;background:#18181b;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 16px;border-radius:8px;border:1px solid #18181b;">Sí, voy</a>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 0 12px;">
+                    <a href="${escapeHtml(d.linkNoPuedo)}" style="display:block;text-align:center;white-space:nowrap;background:#ffffff;color:#18181b;text-decoration:none;font-size:15px;font-weight:700;padding:14px 16px;border-radius:8px;border:1px solid #d4d4d8;">No puedo ir</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="margin:12px 0 0;color:#71717a;font-size:13px;line-height:1.6;">
+                ${siNoPuede}
+              </p>
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td style="background:#f4f4f5;padding:20px 40px;text-align:center;border-top:1px solid #e4e4e7;">
+              <p style="margin:0;color:#a1a1aa;font-size:12px;">
+                © ${new Date().getFullYear()} ${escapeHtml(d.negocio)} · Te llega porque reservaste un turno.
               </p>
             </td>
           </tr>
