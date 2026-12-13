@@ -43,6 +43,26 @@ export async function getProductos(slug: string) {
   return data ?? []
 }
 
+/**
+ * Si la tienda del local tiene algo a la venta. Sin productos, la portada no
+ * ofrece "Ver tienda": una muestra nace en Premium y una tienda vacía, mostrada
+ * al dueño, se ve a medio hacer. Si la base no responde, como si no hubiera.
+ */
+export async function hayProductos(slug: string): Promise<boolean> {
+  const local = await localDeAccion(slug)
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('productos')
+    .select('id', { count: 'exact', head: true })
+    .eq('local_id', local.id)
+    .eq('activo', true)
+  if (error) {
+    console.error('[tienda] no se pudo contar el catálogo:', error.message)
+    return false
+  }
+  return (count ?? 0) > 0
+}
+
 export async function adminGetProductos(slug: string) {
   const local = await localDeAccion(slug)
   await exigirPermiso(local, 'editaCatalogo')

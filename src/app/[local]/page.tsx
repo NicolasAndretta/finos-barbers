@@ -11,6 +11,7 @@ import { getBarberos } from "@/app/actions/barberos";
 import { getResenasVisibles } from "@/app/actions/resenas";
 import { getServicios } from "@/app/actions/reservas";
 import { getHorariosSemana } from "@/app/actions/horarios";
+import { hayProductos } from "@/app/actions/tienda";
 import { Logo } from "@/components/ui/Logo";
 import { WhatsappFloat } from "@/components/ui/WhatsappFloat";
 import { MobileMenu } from "@/components/ui/MobileMenu";
@@ -44,7 +45,7 @@ export default async function HomePage({ params }: { params: Promise<{ local: st
   // Todo a la vez: quién mira (la sesión se verifica acá mismo, sin ir a la
   // base) y lo que muestra la página. Con sesión, el perfil y los permisos.
   const usuario = await getUser();
-  const [profile, permisos, serviciosDb, barberosDb, resenasDb, horarios] = await Promise.all([
+  const [profile, permisos, serviciosDb, barberosDb, resenasDb, horarios, conProductos] = await Promise.all([
     usuario ? getProfile() : null,
     usuario ? getPermisos(local.id) : null,
     getServicios(local.slug).catch(() => [] as ServicioRow[]),
@@ -52,7 +53,10 @@ export default async function HomePage({ params }: { params: Promise<{ local: st
     getResenasVisibles(local.slug).catch(() => [] as ResenaRow[]),
     // Los mismos horarios que usa la reserva (Fase 3b): no pueden decir otra cosa.
     getHorariosSemana(local.slug).catch(() => [] as { dia: string; horas: string }[]),
+    // La tienda se ofrece si el plan la trae y tiene algo a la venta.
+    local.plan.tienda ? hayProductos(local.slug).catch(() => false) : false,
   ]);
+  const conTienda = local.plan.tienda && conProductos;
 
   // A qué panel lleva el botón de arriba, según lo que es en ESTE local.
   const panelLink = !profile
@@ -94,7 +98,7 @@ export default async function HomePage({ params }: { params: Promise<{ local: st
             <Link href="#servicios" className="hover:text-white transition-colors">
               Servicios
             </Link>
-            {local.plan.tienda && (
+            {conTienda && (
               <Link href={ruta("/tienda")} className="hover:text-white transition-colors">
                 Tienda
               </Link>
@@ -135,6 +139,7 @@ export default async function HomePage({ params }: { params: Promise<{ local: st
             )}
 
             <MobileMenu
+              tienda={conTienda}
               panelLink={panelLink}
               panelLabel={permisos?.editaCatalogo ? "Ir al panel" : "Mi cuenta"}
             />
@@ -184,7 +189,7 @@ export default async function HomePage({ params }: { params: Promise<{ local: st
               >
                 Reservar turno
               </Link>
-              {local.plan.tienda && (
+              {conTienda && (
                 <Link
                   href={ruta("/tienda")}
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-8 py-4 text-base font-semibold text-white transition-all"
@@ -622,7 +627,7 @@ export default async function HomePage({ params }: { params: Promise<{ local: st
               >
                 Reservar turno
               </Link>
-              {local.plan.tienda && (
+              {conTienda && (
                 <Link
                   href={ruta("/tienda")}
                   className="block hover:text-white transition-colors"

@@ -225,6 +225,55 @@ select {
   }
 }
 
+/* ── Retoque, la marca del producto ──────────────────────────────── */
+/* Rebrief del 08/12/2026 (opción C, elegida por Nico y Delfi): la página del
+   producto, el login y la plataforma van en blanco y negro. Retoque no tiene
+   color propio: el color lo pone cada local. La madera, las vetas y Bevan
+   quedan para Roble y los locales (su acento, 0017).
+   Se prende con la clase .marca-retoque en el contenedor de esas páginas, y
+   redefine las mismas 11 variables que usa el acento de cada local. */
+.marca-retoque {
+  --color-amber-50: #ffffff;
+  --color-amber-100: #fafafa;
+  --color-amber-200: #e4e4e7;
+  --color-amber-300: #ffffff; /* el hover de los botones */
+  --color-amber-400: #f4f4f5; /* los botones y lo destacado */
+  --color-amber-500: #d4d4d8;
+  --color-amber-600: #a1a1aa;
+  --color-amber-700: #71717a;
+  --color-amber-800: #52525b;
+  --color-amber-900: #3f3f46;
+  --color-amber-950: #18181b;
+}
+/* Los titulares, en la letra del texto y bien gruesa (Bevan es la de barbería). */
+.marca-retoque .font-display {
+  font-family: var(--font-body), "Montserrat", Arial, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.025em;
+}
+/* Sin vetas, sin grano, sin degradé: superficies lisas. */
+.marca-retoque .texture-grain::before {
+  display: none;
+}
+.marca-retoque .bg-wood-texture {
+  background-image: none;
+  background-color: var(--color-zinc-900);
+}
+.marca-retoque .bg-barber-pole {
+  background-image: none;
+}
+.marca-retoque .bg-hero-glow {
+  background-image: radial-gradient(
+    50% 45% at 75% 20%,
+    color-mix(in srgb, var(--color-amber-400) 9%, transparent),
+    transparent 70%
+  );
+}
+.marca-retoque .text-wood-gradient {
+  background: none;
+  color: var(--color-amber-400);
+}
+
 /* ── Texto legal (términos, privacidad) ──────────────────────────── */
 /* Las páginas de src/app/(producto): listas con viñeta y negritas en blanco. */
 .legal ul {

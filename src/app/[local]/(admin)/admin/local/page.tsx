@@ -79,7 +79,7 @@ export default function DatosDelLocalPage() {
         <Seccion titulo="Dónde está y cómo se contactan">
           <Campo etiqueta="Dirección" nombre="direccion" inicial={local.direccion} max={120} />
           <Campo etiqueta="Barrio o ciudad" nombre="ciudad" inicial={local.ciudad} max={80} />
-          <Campo etiqueta="WhatsApp (con código de país y de área)" nombre="whatsapp" inicial={local.whatsapp} tipo="tel" ejemplo="5491123456789" />
+          <Campo etiqueta="WhatsApp (con código de área)" nombre="whatsapp" inicial={local.whatsapp} tipo="tel" ejemplo="11 2345 6789" />
           <Campo etiqueta="Mail" nombre="email" inicial={local.email} tipo="email" />
           <div className="sm:col-span-2">
             <label className={etiquetaCls} htmlFor="whatsapp_mensaje">Mensaje que se carga al tocar el botón de WhatsApp</label>
@@ -115,7 +115,9 @@ export default function DatosDelLocalPage() {
           </fieldset>
         </Seccion>
 
-        <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+        {/* Fijo abajo: la página es larga, y un cambio arriba (el color) no se
+            pierde por no llegar al final. Los avisos salen acá, a la vista. */}
+        <div className="sticky bottom-0 z-10 -mx-6 md:-mx-10 -mb-6 md:-mb-10 px-6 md:px-10 py-3 bg-zinc-950/90 backdrop-blur-md border-t border-zinc-900 flex flex-col sm:flex-row sm:items-center gap-x-4 gap-y-2">
           <button type="submit" disabled={pendiente} className="bg-amber-500 hover:bg-amber-400 disabled:bg-amber-500/50 text-black text-sm font-bold px-6 py-3 rounded-lg flex items-center justify-center gap-2 cursor-pointer">
             {pendiente && <Spinner className="h-4 w-4" />}
             Guardar los datos

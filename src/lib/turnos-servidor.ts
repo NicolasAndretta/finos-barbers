@@ -5,6 +5,8 @@
  *
  *  - El link propio de cada turno: el token se arma acá, en la base va solo su
  *    huella. Con el token se ve, se cancela y se reseña el turno, sin cuenta.
+ *    El mail de recordatorio (0027) lleva otro link, que arma la base: sirve
+ *    igual que este.
  *  - trasCancelar: lo que pasa después de cancelar, venga de donde venga (el
  *    link, la cuenta del cliente o el panel del local): devolver la seña si
  *    corresponde y avisarle al cliente por mail.
@@ -59,6 +61,8 @@ export type TurnoPorLink = {
   cancelado_por: 'cliente' | 'local' | 'cliente_fuera_de_plazo' | null
   ya_paso: boolean
   en_plazo: boolean
+  /** El cliente confirmó que va ("Sí, voy" del recordatorio, 0027). */
+  va: boolean
   vino: boolean
   no_vino: boolean
   resenado: boolean

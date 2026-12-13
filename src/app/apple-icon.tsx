@@ -9,7 +9,7 @@ export const contentType = 'image/png'
 
 export default function AppleIcon() {
   return new ImageResponse(
-    dibujoIcono({ dim: 180, iniciales: iniciales(PRODUCTO.nombre), etiqueta: 'Reservas' }),
+    dibujoIcono({ dim: 180, iniciales: iniciales(PRODUCTO.nombre), etiqueta: 'Reservas', color: '#fafafa' }),
     { ...size }
   )
 }

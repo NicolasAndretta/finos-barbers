@@ -58,7 +58,7 @@ export function NuevaMuestraForm({ sitio }: { sitio: string }) {
         </div>
         <div>
           <label className={etiquetaCls} htmlFor="whatsapp">WhatsApp</label>
-          <input id="whatsapp" name="whatsapp" type="tel" className={inputCls} placeholder="5491123456789" />
+          <input id="whatsapp" name="whatsapp" type="tel" className={inputCls} placeholder="11 2345 6789" />
         </div>
         <div>
           <label className={etiquetaCls} htmlFor="instagram">Instagram</label>

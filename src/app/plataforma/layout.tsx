@@ -25,7 +25,7 @@ export default async function PlataformaLayout({ children }: { children: React.R
   const { rol, profile } = await requireEquipo()
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans">
+    <div className="marca-retoque min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans">
       <header className="border-b border-zinc-900 bg-zinc-950/80 backdrop-blur-md sticky top-0 z-40 px-4 sm:px-6 py-3 sm:py-4 flex items-center justify-between gap-4">
         <Link href="/plataforma" className="flex items-center gap-3 focus:outline-none min-w-0">
           <Logo size={30} />

@@ -403,7 +403,9 @@ try {
   // Lo que se hace sin cuenta (0019 a 0021) pasa por el servidor, que pone un
   // tope por conexión: ni la clave pública ni una sesión las pueden llamar.
   for (const f of ['registrar_solicitud', 'reservar_turno', 'turno_por_link', 'cancelar_por_link', 'dejar_resena_por_link',
-                   'caja_del_turno', 'anotar_devolucion', 'cancelar_turno_interno', 'resena_de_turno', 'huella_de_link']) {
+                   'caja_del_turno', 'anotar_devolucion', 'cancelar_turno_interno', 'resena_de_turno', 'huella_de_link',
+                   // El recordatorio por mail (0027): el Voy, la cola, la llave y el reloj.
+                   'confirmar_asistencia_por_link', 'tomar_recordatorios', 'recordatorio_no_salio', 'llave_de_recordatorios_valida', 'prender_recordatorios']) {
     anotar(!expuestas.some((e) => e.startsWith(`${f}(`)), `${f} (solo el servidor) no está entre ellas`)
   }
 

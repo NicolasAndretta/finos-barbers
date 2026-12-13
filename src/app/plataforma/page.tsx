@@ -5,7 +5,7 @@
 
 import Link from 'next/link'
 import { unstable_rethrow } from 'next/navigation'
-import { cuantoFaltaParaResponder, cuantoLeQueda, getResumenLocales, getSolicitudes, loQueFalta, type ResumenLocal, type Solicitud } from '@/lib/plataforma'
+import { cuantoFaltaParaResponder, cuantoLeQueda, getResumenLocales, getSolicitudes, loQueFalta, textoGratis, type ResumenLocal, type Solicitud } from '@/lib/plataforma'
 import { RUBROS } from '@/lib/plantillas'
 import { getPlanes } from '@/lib/planes'
 import { Chip, EstadoLocal } from '@/components/plataforma/Insignias'
@@ -142,6 +142,7 @@ function Tarjeta({ local, plan }: { local: ResumenLocal; plan: string }) {
           : `Creada ${haceCuanto(local.creadoEn)}${local.creadoPor ? ` por ${local.creadoPor}` : ''}`}
         {local.turnosDePrueba ? ` · ${local.turnosDePrueba} turno(s) de prueba` : ''}
         {local.estado === 'demo' && local.muestraHasta ? ` · se archiva sola ${cuantoLeQueda(local.muestraHasta)}` : ''}
+        {local.estado === 'activo' && local.gratisHasta ? ` · ${textoGratis(local.gratisHasta).texto}` : ''}
       </p>
     </Link>
   )

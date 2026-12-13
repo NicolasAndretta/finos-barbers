@@ -33,8 +33,10 @@ export type ResumenLocal = {
   turnosDePrueba: number | null
   /** Hasta cuándo dura la muestra (después se archiva sola). null: no vence (Roble) o no es muestra. */
   muestraHasta: string | null
-  /** El plan (Fase 7): basico · pro · premium. */
-  plan: 'basico' | 'pro' | 'premium'
+  /** El plan (Fase 7; el Individual desde la 0026): individual · basico · pro · premium. */
+  plan: 'individual' | 'basico' | 'pro' | 'premium'
+  /** Hasta qué día no paga (0026: 30 días desde que se activó). Solo en un local activo. */
+  gratisHasta: string | null
 }
 
 /** Un pedido de baja o de arrepentimiento (migración 0019), con la forma que usa la web. */
@@ -65,7 +67,7 @@ export function cuantoFaltaParaResponder(vence: string, ahora: number = Date.now
 }
 
 /** Lo que la plataforma necesita de cada plan para elegirlo. */
-export type OpcionDePlan = { codigo: ResumenLocal['plan']; nombre: string; precioUsd: number; maxProfesionales: number | null }
+export type OpcionDePlan = { codigo: ResumenLocal['plan']; nombre: string; precio: number; maxProfesionales: number | null }
 
 /** "en 12 días" / "mañana" / "hoy": cuánto le queda a una muestra. */
 export function cuantoLeQueda(hasta: string, ahora: number = Date.now()): string {
@@ -73,6 +75,22 @@ export function cuantoLeQueda(hasta: string, ahora: number = Date.now()): string
   if (dias <= 0) return 'hoy'
   if (dias === 1) return 'mañana'
   return `en ${dias} días`
+}
+
+/**
+ * Los 30 días gratis de un local activo (0026). `hasta` es un día (AAAA-MM-DD),
+ * incluido: "gratis hasta el 06/01 · quedan 30 días" / "la prueba gratis terminó
+ * el 06/01: ya paga".
+ */
+export function textoGratis(hasta: string, ahora: number = Date.now()): { texto: string; termino: boolean } {
+  const [a, m, d] = hasta.slice(0, 10).split('-').map(Number)
+  const hoy = new Date(ahora).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+  const [ha, hm, hd] = hoy.split('-').map(Number)
+  const dias = Math.round((Date.UTC(a, m - 1, d) - Date.UTC(ha, hm - 1, hd)) / 86_400_000)
+  const fecha = `${String(d).padStart(2, '0')}/${String(m).padStart(2, '0')}`
+  if (dias < 0) return { texto: `la prueba gratis terminó el ${fecha}: ya paga`, termino: true }
+  if (dias === 0) return { texto: `gratis hasta hoy (${fecha})`, termino: false }
+  return { texto: `gratis hasta el ${fecha} · ${dias === 1 ? 'queda 1 día' : `quedan ${dias} días`}`, termino: false }
 }
 
 /** La fecha en Argentina: "28/11". */

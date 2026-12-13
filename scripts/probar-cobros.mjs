@@ -39,14 +39,17 @@
  *  12. En celu y en compu, sin scroll de costado.
  *
  * Antes de correrla, la app tiene que estar levantada contra desarrollo y
- * apuntando al Mercado Pago de mentira (en Git Bash, parado en el proyecto):
+ * apuntando al Mercado Pago y al Resend de mentira (en Git Bash, parado en el
+ * proyecto):
  *   NEXT_PUBLIC_APP_URL=http://127.0.0.1:3000 npm run build
  *   NEXT_PUBLIC_APP_URL=http://127.0.0.1:3000 MP_CLIENT_ID=prueba MP_CLIENT_SECRET=prueba \
  *     MP_API_URL=http://127.0.0.1:3999 MP_AUTH_URL=http://127.0.0.1:3999/authorization \
+ *     RESEND_BASE_URL=http://127.0.0.1:3998 RESEND_API_KEY=prueba EMAIL_FROM=turnos@retoque.test \
  *     npx next start -H 127.0.0.1 -p 3000
  * y en otra terminal:
  *   node scripts/probar-cobros.mjs
- * (El Mercado Pago de mentira lo levanta esta prueba si no está corriendo.)
+ * (El Mercado Pago de mentira lo levanta esta prueba si no está corriendo. El
+ * Resend de mentira lo usa probar-recordatorio-mail.mjs, que también lo levanta.)
  */
 import { createRequire } from 'module'
 import { spawn } from 'child_process'

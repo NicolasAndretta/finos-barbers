@@ -4,8 +4,9 @@
  * src/app/actions/mi-turno.ts
  *
  * Lo que se hace desde el link propio de un turno (/<local>/mi-turno/<token>),
- * sin cuenta (0020 y 0021): cancelarlo dentro del plazo y dejar la reseña
- * cuando el local marcó que vino.
+ * sin cuenta (0020 y 0021): cancelarlo dentro del plazo, pagar la seña que
+ * falta, confirmar que va (el "Sí, voy" del recordatorio, 0027) y dejar la
+ * reseña cuando el local marcó que vino.
  *
  * El token es la llave: quien lo tiene es quien reservó. Las funciones de la
  * base buscan el turno por la huella del token y revisan todo (el plazo, la
@@ -53,6 +54,29 @@ export async function cancelarPorLink(formData: FormData): Promise<ResultadoCanc
   if (r.sena !== 'ya_estaba') devolucion = (await trasCancelar(local, r.turno, r.sena)).devolucion
   refrescarLocales()
   return { devolucion }
+}
+
+/**
+ * "Sí, voy": el cliente confirma que va (el botón del mail de recordatorio,
+ * 0027). El local lo ve en el panel. No cambia el estado del turno: si falta
+ * la seña, sigue faltando.
+ */
+export async function confirmarAsistenciaPorLink(formData: FormData): Promise<{ error?: string }> {
+  const local = await localDeAccion(formData.get('local'))
+  const token = formData.get('token')
+  if (!esToken(token)) return { error: 'Ese link no es de ningún turno.' }
+  if (!(await permitirPorConexion('mi-turno', 20, 10 * 60 * 1000))) return { error: DEMASIADOS_INTENTOS }
+
+  const turno = await turnoPorLink(token).catch(() => null)
+  if (!turno || turno.local_id !== local.id) return { error: 'Ese link no es de ningún turno de este local.' }
+
+  const { error } = await createServiceClient().rpc('confirmar_asistencia_por_link', { p_token: token })
+  if (error) {
+    if (error.code === 'P0001') return { error: error.message }
+    console.error('[mi-turno] No se pudo confirmar la asistencia:', error.message)
+    return { error: 'No pudimos guardarlo. Probá de nuevo en un momento, o escribile al local.' }
+  }
+  return {}
 }
 
 /**

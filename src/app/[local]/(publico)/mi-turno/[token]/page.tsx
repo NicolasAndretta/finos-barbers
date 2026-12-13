@@ -7,7 +7,9 @@
  *  - cancelarlo, si falta más que el plazo que regía al reservar;
  *  - si ya pasó el plazo, el WhatsApp del local;
  *  - si se canceló, qué pasa con la seña;
- *  - si el local marcó que vino, la reseña (hasta 14 días después).
+ *  - si el local marcó que vino, la reseña (hasta 14 días después);
+ *  - desde el mail de recordatorio (0027): "¿Venís?" con "Sí, voy" (?voy=1),
+ *    o la pregunta de cancelar ya abierta (?cancelar=1).
  *
  * No se indexa, y el navegador no le pasa esta dirección a ningún otro sitio
  * (referrer): el token no sale de acá.
@@ -21,7 +23,7 @@ import { formatPrecio } from '@/lib/format'
 import { plazoEnPalabras } from '@/lib/turnos-datos'
 import { modoDeCobro } from '@/lib/cobros'
 import { linkDelTurno, turnoPorLink, type TurnoPorLink } from '@/lib/turnos-servidor'
-import { CancelarTurno, PagarSena, ResenaDelTurno } from './Acciones'
+import { CancelarTurno, ConfirmarQueVoy, PagarSena, ResenaDelTurno } from './Acciones'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,7 +33,11 @@ export const metadata: Metadata = {
   referrer: 'no-referrer',
 }
 
-type Props = { params: Promise<{ local: string; token: string }> }
+type Props = {
+  params: Promise<{ local: string; token: string }>
+  /** Desde los botones del mail de recordatorio (0027): ?voy=1 o ?cancelar=1. */
+  searchParams: Promise<{ voy?: string; cancelar?: string }>
+}
 
 const ESTADO: Record<TurnoPorLink['estado'], { texto: string; cls: string }> = {
   confirmado: { texto: 'Confirmado', cls: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' },
@@ -61,8 +67,9 @@ function textoDeLaSena(t: TurnoPorLink): string | null {
   }
 }
 
-export default async function MiTurnoPage({ params }: Props) {
+export default async function MiTurnoPage({ params, searchParams }: Props) {
   const { local: slug, token } = await params
+  const { voy, cancelar } = await searchParams
   const local = await getLocal(slug)
   if (!local) notFound()
   const turno = await turnoPorLink(token)
@@ -116,7 +123,14 @@ export default async function MiTurnoPage({ params }: Props) {
         {turno.estado === 'cancelado' && turno.cancelado_por === 'local' && (
           <p className="text-sm text-zinc-400">Lo canceló el local.</p>
         )}
+        {activo && !turno.ya_paso && turno.va && (
+          <p className="text-sm font-semibold text-emerald-400 border-t border-zinc-800 pt-4">✓ Confirmaste que venís. ¡Te esperamos!</p>
+        )}
       </section>
+
+      {activo && !turno.ya_paso && !turno.va && voy !== undefined && (
+        <ConfirmarQueVoy slug={local.slug} token={token} />
+      )}
 
       {faltaLaSena && (
         <section aria-label="La seña" className="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-5 sm:p-6 flex flex-col gap-3">
@@ -171,6 +185,7 @@ export default async function MiTurnoPage({ params }: Props) {
             plazo={plazoEnPalabras(turno.cancelacion_horas)}
             conSena={turno.sena_estado === 'pagada' && Boolean(turno.sena_monto)}
             whatsappDelLocal={local.whatsapp ? whatsappLink(local, mensajeAlLocal) : ''}
+            abierto={cancelar !== undefined}
           />
         ) : (
           <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 flex flex-col gap-3">

@@ -9,7 +9,7 @@ export const contentType = 'image/png'
 
 export default function Icon() {
   return new ImageResponse(
-    dibujoIcono({ dim: 512, iniciales: iniciales(PRODUCTO.nombre), etiqueta: 'Reservas' }),
+    dibujoIcono({ dim: 512, iniciales: iniciales(PRODUCTO.nombre), etiqueta: 'Reservas', color: '#fafafa' }),
     { ...size }
   )
 }

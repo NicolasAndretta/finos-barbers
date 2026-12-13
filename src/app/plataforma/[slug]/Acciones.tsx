@@ -13,6 +13,7 @@ import {
   type EstadoInvitar, type ResultadoActivar,
 } from '@/app/actions/plataforma'
 import { cuantoLeQueda, diaYMes, type DuenoDelLocal, type OpcionDePlan, type ResumenLocal } from '@/lib/plataforma-datos'
+import { formatPrecio } from '@/lib/format'
 import { Spinner } from '@/components/ui/Spinner'
 import { Confirmacion } from '@/components/ui/Confirmacion'
 
@@ -191,10 +192,10 @@ export function Duenos({ slug, nombreLocal, duenos, cantidad, puedeManejar }: {
 
 // ─── Activar ─────────────────────────────────────────────────────────────────
 
-/** Las tres opciones de plan, como tarjetas para tocar (sirve en el celu). */
+/** Las opciones de plan, como tarjetas para tocar (sirve en el celu). */
 function ElegirPlan({ planes, elegido, onElegir, nombre }: { planes: OpcionDePlan[]; elegido: string; onElegir: (p: OpcionDePlan['codigo']) => void; nombre: string }) {
   return (
-    <div role="radiogroup" aria-label={nombre} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+    <div role="radiogroup" aria-label={nombre} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
       {planes.map((p) => (
         <button
           key={p.codigo}
@@ -205,7 +206,7 @@ function ElegirPlan({ planes, elegido, onElegir, nombre }: { planes: OpcionDePla
           className={`text-left rounded-lg border px-4 py-3 cursor-pointer transition-colors ${elegido === p.codigo ? 'border-amber-500 bg-amber-500/10' : 'border-zinc-800 hover:border-zinc-600'}`}
         >
           <span className="block text-sm font-bold text-white">{p.nombre}</span>
-          <span className="block text-xs text-zinc-400">u$s {p.precioUsd} por mes · {p.maxProfesionales === null ? 'profesionales sin límite' : `hasta ${p.maxProfesionales} profesionales`}</span>
+          <span className="block text-xs text-zinc-400">{formatPrecio(p.precio)} por mes · {p.maxProfesionales === null ? 'profesionales sin límite' : p.maxProfesionales === 1 ? '1 profesional' : `hasta ${p.maxProfesionales} profesionales`}</span>
         </button>
       ))}
     </div>
@@ -241,7 +242,7 @@ export function Activar({ slug, faltan, turnosDePrueba, planes, planActual }: { 
           <p className="text-sm font-semibold text-white">¿Con qué plan arranca?</p>
           <ElegirPlan planes={planes} elegido={plan} onElegir={setPlan} nombre="El plan con el que arranca" />
           <p className="text-sm text-zinc-200">
-            {elegido ? `Arranca en el plan ${elegido.nombre} (u$s ${elegido.precioUsd} por mes). ` : ''}
+            {elegido ? `Arranca en el plan ${elegido.nombre} (${formatPrecio(elegido.precio)} por mes), con 30 días gratis. ` : ''}
             {turnosDePrueba
               ? `Se van a borrar ${turnosDePrueba} turno(s) de prueba, y los pedidos, la caja y las reseñas de prueba. No se puede deshacer.`
               : 'Se borra lo de prueba que haya (pedidos, caja, reseñas). No se puede deshacer.'}
@@ -375,7 +376,7 @@ export function CambiarPlan({ slug, estado, plan, planes, esAdmin }: { slug: str
       <p className="text-xs text-zinc-500">
         {enUso
           ? 'Es lo que se cobra. Si baja de plan, no se borra nada: se esconde lo que el plan nuevo no trae.'
-          : 'Para mostrársela al dueño en cada plan: lo que se ve cambia en el momento. El plan de verdad se elige al activarla.'}
+          : `Ahora se ve en ${actual?.nombre ?? plan}. Elegí otro para mostrarle al dueño qué trae cada uno: la página cambia en el momento. No es el plan que va a pagar: ese se elige al activarla.`}
       </p>
       <ElegirPlan planes={planes} elegido={elegido} onElegir={(p) => { setElegido(p); setAviso(null) }} nombre={enUso ? 'El plan del local' : 'Mostrarla en el plan'} />
       <div>

@@ -54,7 +54,7 @@ export default function ProductoLayout({ children }: { children: React.ReactNode
   const demo = rutaLocal(PRODUCTO.localPorDefecto)
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans">
+    <div className="marca-retoque min-h-screen bg-zinc-950 text-zinc-100 flex flex-col font-sans">
       <header className="border-b border-white/5 bg-zinc-950/80 backdrop-blur-md sticky top-0 z-50">
         <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
           <Link href="/" aria-label={`${PRODUCTO.nombre}: inicio`} className="shrink-0">

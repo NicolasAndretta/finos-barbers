@@ -201,6 +201,11 @@ try {
   anotar(home.includes('Esto es una muestra') && home.includes('Corte + barba') && home.includes('Tano'), 'la página muestra el cartel, los servicios y los profesionales')
   anotar((await robots(pv))?.includes('noindex'), 'y le pide a Google que no la indexe', String(await robots(pv)))
   anotar(await sinScrollDeCostado(pv), 'la página de la muestra, en el celu, sin scroll de costado')
+  anotar(!/ver tienda/i.test(home), 'nace en Premium, pero sin productos la portada no ofrece una tienda vacía')
+  await uno(`insert into public.productos (local_id, nombre, descripcion, precio, activo, stock) values ($1, 'Cera de prueba', 'x', 5000, true, 3) returning id`, [creado.id])
+  await pv.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
+  anotar(/ver tienda/i.test(await texto(pv)), 'con un producto cargado, sí')
+  await uno(`delete from public.productos where local_id = $1 returning id`, [creado.id])
 
   // Sin cuenta (Fase 7b): nombre, WhatsApp y mail.
   await pv.goto(`${APP}/${SLUG}/reservar`, { waitUntil: 'networkidle' })
@@ -227,8 +232,8 @@ try {
   await pc.fill('#whatsapp', '123')
   await pc.getByRole('button', { name: 'Guardar los datos' }).click()
   await alerta(pc).waitFor({ timeout: 30_000 })
-  anotar((await alerta(pc).innerText()).includes('código de país'), 'un WhatsApp mal cargado no se guarda')
-  await pc.fill('#whatsapp', '5491123456789')
+  anotar((await alerta(pc).innerText()).includes('código de área'), 'un WhatsApp mal cargado no se guarda')
+  await pc.fill('#whatsapp', '11 2345 6789')
   await pc.fill('#direccion', 'Av. Prueba 123')
   await pc.fill('#ciudad', 'Mataderos')
   await pc.fill('#lema', 'Cortes de barrio, bien hechos.')
@@ -236,8 +241,12 @@ try {
   await pc.getByText('Datos guardados').waitFor({ timeout: 30_000 })
   const conDatos = await localPorSlug(SLUG)
   anotar(conDatos.direccion === 'Av. Prueba 123' && conDatos.ciudad === 'Mataderos' && conDatos.estado === 'demo', 'se guardan (y el estado no cambia)')
+  anotar(conDatos.whatsapp === '5491123456789', 'el WhatsApp cargado "11 2345 6789" se guarda con el 549 adelante', conDatos.whatsapp)
   await pv.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
   anotar((await texto(pv)).includes('Av. Prueba 123') && (await texto(pv)).includes('Cortes de barrio'), 'la página ya los muestra')
+  const linksWa = await pv.locator('a[href*="wa.me/"]').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+  anotar(linksWa.length > 0 && linksWa.every((h) => h.startsWith('https://wa.me/5491123456789')) && (await texto(pv)).includes('+54 9 11 2345-6789'),
+    'y el botón de WhatsApp va al número argentino (no a uno de otro país)', linksWa.join(' '))
 
   // ─── 4. Invitar al dueño (mail nuevo) ─────────────────────────────────────
   titulo('4. Invitar al dueño con un mail nuevo')

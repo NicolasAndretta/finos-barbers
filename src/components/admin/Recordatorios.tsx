@@ -6,6 +6,9 @@
  * Un botón de WhatsApp por cliente, con el mensaje ya escrito: al tocarlo se
  * abre el WhatsApp del local y queda anotado que se le recordó (lo ve cualquiera
  * del local, desde cualquier celu). No sale nada solo: lo manda el local.
+ *
+ * Si al cliente ya le llegó el recordatorio automático por mail (0027), o si
+ * tocó "Sí, voy", la fila lo dice: a ese no hace falta escribirle.
  */
 
 import React, { useState, useTransition } from 'react'
@@ -49,6 +52,11 @@ export function Recordatorios({ cuando, turnos: iniciales }: { cuando: string; t
               <p className="text-xs text-zinc-500 break-words">
                 {t.servicio}{t.profesional ? ` · ${t.profesional}` : ''}{t.faltaLaSena ? ' · falta la seña' : ''}
               </p>
+              {(t.confirmo || t.porMail) && (
+                <p className={`text-xs ${t.confirmo ? 'font-semibold text-emerald-400' : 'text-zinc-400'}`}>
+                  {t.confirmo ? '✓ Confirmó que viene (desde el mail)' : 'Le llegó el recordatorio por mail'}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 shrink-0">
               {!t.whatsapp ? (

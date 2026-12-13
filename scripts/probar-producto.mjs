@@ -104,6 +104,30 @@ try {
   await roble.goto(`${APP}/roble`, { waitUntil: 'networkidle' })
   anotar((await roble.title()).includes('Roble') && (await roble.locator('meta[property="og:image"]').count()) === 0,
     'Roble sigue igual, sin la imagen del producto')
+  // El rebrief (08/12, opción C): Retoque en blanco y negro; Roble, en madera y con Bevan.
+  const marcaDe = (pg) => pg.evaluate(() => {
+    const c = document.querySelector('.marca-retoque')
+    const h1 = document.querySelector('h1')
+    return {
+      marca: Boolean(c),
+      acento: getComputedStyle(c ?? document.documentElement).getPropertyValue('--color-amber-400').trim(),
+      letra: h1 ? getComputedStyle(h1).fontFamily : '',
+      vetas: [...document.querySelectorAll('.bg-wood-texture')].some((el) => getComputedStyle(el).backgroundImage !== 'none'),
+    }
+  })
+  const deRetoque = await marcaDe(p)
+  anotar(deRetoque.marca && deRetoque.acento === '#f4f4f5' && !/bevan/i.test(deRetoque.letra) && !deRetoque.vetas,
+    'Retoque va en blanco y negro, sin vetas y con los títulos en Montserrat', JSON.stringify(deRetoque))
+  const deRoble = await marcaDe(roble)
+  anotar(!deRoble.marca && deRoble.acento === '#c79c64' && /bevan/i.test(deRoble.letra), 'y Roble sigue en madera, con Bevan', JSON.stringify(deRoble))
+  const login = await nuevaPagina(390)
+  await login.goto(`${APP}/login?local=roble`, { waitUntil: 'networkidle' })
+  const deLogin = await marcaDe(login)
+  const letraLogo = await login.locator('svg[role="img"] text').nth(1).evaluate((t) => t.style.fontFamily)
+  anotar(deLogin.marca && deLogin.acento === '#f4f4f5' && letraLogo.includes('--font-display'),
+    'el login también, y entrando desde Roble su logo conserva la letra', `${JSON.stringify(deLogin)} · ${letraLogo}`)
+  await login.context().close()
+
   for (const viejo of ['/reservar', '/tienda']) {
     const v = await fetch(`${APP}${viejo}`, { redirect: 'manual' })
     anotar(v.status === 308 && v.headers.get('location')?.endsWith(`/roble${viejo}`), `el link viejo ${viejo} sigue yendo a Roble`, `${v.status} ${v.headers.get('location')}`)
@@ -111,20 +135,22 @@ try {
 
   // ─── 2. Los planes, de la tabla ─────────────────────────────────────────
   titulo('2. Los planes son los de la tabla `planes`')
-  const planes = await q('select nombre, precio_usd, max_profesionales from public.planes order by orden')
+  const planes = await q('select nombre, precio_ars, max_profesionales from public.planes order by orden')
   const tarjetas = p.locator('#planes article')
   anotar((await tarjetas.count()) === planes.length, `muestra ${planes.length} planes`, `muestra ${await tarjetas.count()}`)
   const nombres = await tarjetas.locator('h3').allInnerTexts()
   anotar(JSON.stringify(nombres) === JSON.stringify(planes.map((x) => x.nombre)), 'los mismos nombres, en el mismo orden', nombres.join(', '))
   const textos = await tarjetas.allInnerTexts()
-  anotar(planes.every((pl, i) => MOSTRAR_PRECIOS ? textos[i]?.includes(`u$s ${pl.precio_usd}`) : !textos[i]?.includes('u$s')),
-    MOSTRAR_PRECIOS ? 'cada uno con el precio de la tabla' : 'sin precios (PRODUCTO.mostrarPrecios apagado)')
-  anotar(planes.every((pl, i) => textos[i]?.includes(pl.max_profesionales === null ? 'sin límite' : `Hasta ${pl.max_profesionales} profesionales`)),
+  anotar(planes.every((pl, i) => MOSTRAR_PRECIOS ? textos[i]?.includes('$' + pl.precio_ars.toLocaleString('es-AR')) : !/\$\d/.test(textos[i] ?? '')),
+    MOSTRAR_PRECIOS ? 'cada uno con el precio en pesos de la tabla' : 'sin precios (PRODUCTO.mostrarPrecios apagado)')
+  anotar(!textos.some((t) => t.includes('u$s')), 'ningún precio en dólares')
+  anotar(planes.every((pl, i) => textos[i]?.includes(pl.max_profesionales === null ? 'sin límite' : pl.max_profesionales === 1 ? '1 profesional' : `Hasta ${pl.max_profesionales} profesionales`)),
     'y con su límite de profesionales')
-  if (!MOSTRAR_PRECIOS) {
-    anotar((await p.locator('#planes').getByText('la probás 30 días gratis', { exact: false }).count()) > 0,
-      'en lugar del precio, la muestra de 30 días gratis')
-  }
+  anotar(!textos.some((t) => /\b1 profesionales/.test(t)), 'sin "1 profesionales"')
+  const conItems = await tarjetas.evaluateAll((cs) => cs.map((c) => c.querySelectorAll('li').length))
+  anotar(conItems.every((n) => n > 0), 'ninguna tarjeta vacía: cada una dice qué trae o qué suma', conItems.join(' '))
+  anotar((await p.locator('#planes').getByText('la probás 30 días gratis', { exact: false }).count()) > 0,
+    'la muestra de 30 días gratis, con o sin precios')
 
   // ─── 3. El llamado según el WhatsApp ────────────────────────────────────
   titulo('3. El llamado principal, según haya WhatsApp del producto')

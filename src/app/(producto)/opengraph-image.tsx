@@ -18,13 +18,13 @@ export default function Imagen() {
           flexDirection: 'column',
           justifyContent: 'center',
           padding: '0 96px',
-          background: 'radial-gradient(70% 90% at 80% 20%, #2a1f14 0%, #0a0a0a 65%)',
-          color: '#f4f1ec',
+          background: 'radial-gradient(70% 90% at 80% 20%, #27272a 0%, #09090b 65%)',
+          color: '#fafafa',
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
-          <div style={{ width: 64, height: 4, background: '#c79c64' }} />
-          <div style={{ fontSize: 30, letterSpacing: 8, color: '#c79c64', fontWeight: 700 }}>TURNOS ONLINE</div>
+          <div style={{ width: 64, height: 4, background: '#fafafa' }} />
+          <div style={{ fontSize: 30, letterSpacing: 8, color: '#a1a1aa', fontWeight: 700 }}>TURNOS ONLINE</div>
         </div>
         <div style={{ fontSize: 150, fontWeight: 800, letterSpacing: -2, marginTop: 18, lineHeight: 1 }}>
           {PRODUCTO.nombre}

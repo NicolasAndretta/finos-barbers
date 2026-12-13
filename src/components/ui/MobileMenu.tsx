@@ -15,17 +15,20 @@ type NavLink = { href: string; label: string }
 export function MobileMenu({
   panelLink,
   panelLabel,
+  tienda,
 }: {
   panelLink: string | null
   panelLabel: string
+  /** Si se ofrece la tienda (la portada lo sabe: el plan la trae y tiene productos). */
+  tienda?: boolean
 }) {
   const [open, setOpen] = useState(false)
   // Los links son los del local de la página (su tienda, su reserva).
   const local = useLocal()
-  // La tienda, solo si el plan del local la trae (Fase 7: Premium).
+  // La tienda, solo si el plan del local la trae (Fase 7: Premium) y tiene productos.
   const NAV: NavLink[] = [
     { href: '#servicios', label: 'Servicios' },
-    ...(local.plan.tienda ? [{ href: rutaLocal(local.slug, '/tienda'), label: 'Tienda' }] : []),
+    ...((tienda ?? local.plan.tienda) ? [{ href: rutaLocal(local.slug, '/tienda'), label: 'Tienda' }] : []),
     { href: '#equipo', label: conMayuscula(local.palabras.profesionales) },
     { href: '#ubicacion', label: 'Ubicación' },
   ]

@@ -13,12 +13,13 @@
 
 import { palabrasDe, type Palabras } from '@/lib/rubros'
 import { esAcento, type Acento } from '@/lib/acentos'
+import { whatsappInternacional } from '@/lib/contacto'
 
 /** Lo que trae un plan (Fase 7). Sale de la tabla `planes` de la base: acá no se copia. */
 export type Capacidad = 'cuentasProfesionales' | 'senas' | 'resenas' | 'reportes' | 'tienda' | 'finanzas' | 'exportar'
 
 export type PlanDelLocal = {
-  codigo: 'basico' | 'pro' | 'premium'
+  codigo: 'individual' | 'basico' | 'pro' | 'premium'
   nombre: string
   /** null: sin límite */
   maxProfesionales: number | null
@@ -97,6 +98,8 @@ export function formatearWhatsapp(numero: string): string {
 /** Pasa la fila de la base a la forma que usa la web, con valores por defecto. */
 export function aLocalPublico(f: FilaLocal): LocalPublico {
   const nombreCorto = f.nombre_corto?.trim() || f.nombre
+  // Uno cargado antes del 07/12 como "1123456789" abría un chat de otro país.
+  const whatsapp = whatsappInternacional(f.whatsapp ?? '')
   return {
     id: f.id,
     slug: f.slug,
@@ -111,8 +114,8 @@ export function aLocalPublico(f: FilaLocal): LocalPublico {
     ciudad: f.ciudad ?? '',
     mapaQuery: f.mapa_query || [f.direccion, f.ciudad].filter(Boolean).join(', '),
     email: f.email ?? '',
-    whatsapp: f.whatsapp ?? '',
-    whatsappMostrar: formatearWhatsapp(f.whatsapp ?? ''),
+    whatsapp,
+    whatsappMostrar: formatearWhatsapp(whatsapp),
     whatsappMensaje: f.whatsapp_mensaje || `¡Hola ${nombreCorto}! Quería hacer una consulta / reservar un turno.`,
     instagram: f.instagram ?? '',
     instagramUrl: f.instagram ? `https://instagram.com/${f.instagram}` : '',

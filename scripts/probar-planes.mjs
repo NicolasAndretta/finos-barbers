@@ -149,8 +149,8 @@ try {
   // ─── 1. La tabla de planes ────────────────────────────────────────────────
   titulo('1. La tabla de planes')
   const planesPublicos = await pedir('GET', '/rest/v1/planes?select=codigo,max_profesionales&order=orden')
-  anotar(filas(planesPublicos).map((p) => `${p.codigo}:${p.max_profesionales ?? '∞'}`).join(' ') === 'basico:2 pro:5 premium:∞',
-    'la ve cualquiera (sin cuenta): Básico 2, Pro 5, Premium sin límite', JSON.stringify(planesPublicos.datos))
+  anotar(filas(planesPublicos).map((p) => `${p.codigo}:${p.max_profesionales ?? '∞'}`).join(' ') === 'individual:1 basico:2 pro:5 premium:∞',
+    'la ve cualquiera (sin cuenta): Individual 1, Básico 2, Pro 5, Premium sin límite', JSON.stringify(planesPublicos.datos))
   const tocar = [
     await pedir('PATCH', '/rest/v1/planes?codigo=eq.basico', { cuerpo: { max_profesionales: 99 } }),
     await pedir('PATCH', '/rest/v1/planes?codigo=eq.basico', { token: jefe.token, cuerpo: { max_profesionales: 99 } }),
@@ -335,13 +335,19 @@ try {
   const pp = await nuevaPagina('celu')
   await entrar(pp, comercial)
   await pp.goto(`${APP}/plataforma/${SLUG}`, { waitUntil: 'networkidle' })
-  anotar((await texto(pp)).includes('plan: pro'), 'la ficha dice en qué plan se está mostrando')
+  anotar((await texto(pp)).includes('ahora se ve en pro'), 'la ficha dice en qué plan se está mostrando')
   await pp.getByRole('button', { name: 'Activar el local' }).click()
   await pp.getByRole('radiogroup', { name: 'El plan con el que arranca' }).getByRole('radio', { name: /^Básico/ }).click()
   await pp.getByRole('button', { name: 'Sí, activar' }).click()
   await pp.waitForURL((u) => u.searchParams.has('activado'), { timeout: 30_000 }).catch(() => {})
   let ahora = await local()
   anotar(ahora.estado === 'activo' && ahora.plan === 'basico', 'la comercial la activa eligiendo Básico', `${ahora.estado} · ${ahora.plan}`)
+  const gratis = await uno(`select gratis_hasta = (now() at time zone zona_horaria)::date + 30 as ok, gratis_hasta::text as hasta from public.locales where id = $1`, [L.id])
+  anotar(gratis?.ok === true, 'arranca con 30 días gratis (gratis_hasta)', gratis?.hasta)
+  anotar((await texto(pp)).includes('gratis hasta el'), 'y la ficha dice hasta cuándo no paga')
+  const gratisAMano = await pedir('PATCH', `/rest/v1/locales?id=eq.${L.id}`, { token: dueno.token, cuerpo: { gratis_hasta: '2099-01-01' } })
+  anotar(!(gratisAMano.ok && gratisAMano.datos?.length) && (await uno(`select gratis_hasta::text as hasta from public.locales where id = $1`, [L.id])).hasta === gratis?.hasta,
+    'el dueño no se alarga solo los días gratis', gratisAMano.mensaje)
   anotar(!(await uno(`select 1 as hay from public.resenas where local_id = $1`, [L.id])), 'y se borraron las reseñas de la muestra (y lo demás de prueba)')
   const permisosBasico = filas(await rpc(barbero.token, 'permisos_en_local', { p_local: L.id }))[0]
   anotar(permisosBasico?.barbero_id === null && Boolean(await uno(`select 1 as hay from public.membresias where user_id = $1 and local_id = $2 and rol = 'barbero'`, [barbero.id, L.id])),
