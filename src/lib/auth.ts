@@ -171,7 +171,9 @@ export async function exigirPlan(local: LocalPublico, capacidad: Capacidad): Pro
  *  0. Si no venía de ningún local y es del equipo de la plataforma (Fase 6):
  *     a /plataforma, la lista de locales.
  *  1. ¿De qué local venía? (el que mandó el login). Si no venía de ninguno:
- *     el primer local donde es dueño o barbero; si no, el de demostración.
+ *     el primer local donde es dueño o barbero; si no tiene ninguno pero empezó
+ *     a darse de alta solo (/empezar), a cargar su local; si no, el de
+ *     demostración.
  *  2. En ese local: quien lo administra o edita → su panel; el barbero → su
  *     agenda; el resto → su área de cliente.
  *
@@ -202,6 +204,12 @@ export async function destinoDespuesDeEntrar(
       .map((m) => ({ rol: m.rol as string, slug: (Array.isArray(m.locales) ? m.locales[0] : m.locales)?.slug as string | undefined }))
       .filter((m) => !!m.slug)
       .sort((a, b) => orden.indexOf(a.rol) - orden.indexOf(b.rol))[0]
+    if (!primera) {
+      // Empezó a darse de alta solo (/empezar) y todavía no cargó su local: sigue por ahí.
+      const { data: sesion } = await supabase.auth.getClaims()
+      const datos = sesion?.claims?.user_metadata as { alta?: unknown } | undefined
+      if (datos?.alta === true) return '/empezar/local'
+    }
     local = await getLocal(primera?.slug ?? PRODUCTO.localPorDefecto)
   }
   if (!local) return '/'

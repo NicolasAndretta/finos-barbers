@@ -36,17 +36,31 @@ export async function GET(request: Request) {
   const supabase = await createClient()
 
   let ok = false
+  let datosDeLaCuenta: Record<string, unknown> = {}
 
   if (tokenHash && type) {
-    const { error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
+    const { data, error } = await supabase.auth.verifyOtp({ type, token_hash: tokenHash })
     ok = !error
+    datosDeLaCuenta = data?.user?.user_metadata ?? {}
   } else if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code)
     ok = !error
+    datosDeLaCuenta = data?.user?.user_metadata ?? {}
   }
 
   if (ok) {
-    const dest = next || (type === 'recovery' ? '/restablecer' : `/auth/confirmado${sufijoLocal ? `?${sufijoLocal}` : ''}`)
+    if (!next && type !== 'recovery') {
+      // La plantilla de Supabase arma el link con {{ .SiteURL }}: lo que iba en la dirección de
+      // vuelta (el local, o que se está dando de alta un local) se pierde. Por eso también viaja
+      // en la cuenta, y se lee de acá.
+      // 1. Se estaba dando de alta un local (/empezar): sigue con los datos del local.
+      if (datosDeLaCuenta.alta === true) return NextResponse.redirect(`${base}/empezar/local`)
+      // 2. Se registró desde un local (punto 5 del pase): el botón vuelve a ese local.
+      const localDeLaCuenta = typeof datosDeLaCuenta.local === 'string' && esSlug(datosDeLaCuenta.local) ? datosDeLaCuenta.local : null
+      const sufijo = sufijoLocal || (localDeLaCuenta ? `local=${localDeLaCuenta}` : '')
+      return NextResponse.redirect(`${base}/auth/confirmado${sufijo ? `?${sufijo}` : ''}`)
+    }
+    const dest = next || '/restablecer'
     return NextResponse.redirect(`${base}${dest}`)
   }
 

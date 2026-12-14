@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation'
 import type { AuthFormState } from '@/components/ui/AuthForm'
 import { esVueltaSegura } from '@/lib/auth'
 import { esSlug } from '@/lib/local-datos'
+import { errorDeAuth, MENSAJES_AUTH } from '@/lib/errores-auth'
 
 export async function registerAction(
   prevState: AuthFormState,
@@ -44,16 +45,27 @@ export async function registerAction(
           nombre,
           apellido,
           role: 'client',
+          // El local del que vino también va en la cuenta (punto 5 del pase): la plantilla de
+          // Supabase arma el link con {{ .SiteURL }} y el "?local=" de arriba se pierde. Al
+          // confirmar, /auth/callback lo lee de acá para que el botón vuelva a ese local.
+          ...(local ? { local } : {}),
         },
       },
     })
 
     if (error) {
-      return { error: error.message }
+      return { error: errorDeAuth(error, 'registrarse') }
     }
 
     if (!data.user) {
       return { error: 'No se pudo crear la cuenta. Probá de nuevo.' }
+    }
+
+    // Con la confirmación por mail prendida, Supabase no avisa que el mail ya tiene cuenta:
+    // devuelve una cuenta "de mentira", sin identidades, y no manda nada. Sin esto, la persona
+    // se quedaba esperando un mail que nunca llega.
+    if (data.user.identities && data.user.identities.length === 0) {
+      return { error: MENSAJES_AUTH.yaRegistrado }
     }
 
     const consulta = new URLSearchParams({ confirmar: '1' })
@@ -64,7 +76,8 @@ export async function registerAction(
     if (err instanceof Error && 'digest' in err && typeof (err as { digest?: string }).digest === 'string' && (err as { digest: string }).digest.startsWith('NEXT_REDIRECT')) {
       throw err
     }
-    return { error: err instanceof Error ? err.message : 'Error al registrarse' }
+    console.error('[registro] Falló el alta de la cuenta:', err instanceof Error ? err.message : err)
+    return { error: errorDeAuth(null, 'registrarse') }
   }
 
   if (redirectPath) {

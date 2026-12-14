@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase'
 import { redirect } from 'next/navigation'
 import { destinoDespuesDeEntrar, esVueltaSegura } from '@/lib/auth'
 import type { AuthFormState } from '@/components/ui/AuthForm'
+import { errorDeAuth } from '@/lib/errores-auth'
 
 /**
  * Inicia sesión y manda a cada uno a donde corresponde:
@@ -34,7 +35,7 @@ export async function loginAction(
     })
 
     if (error) {
-      return { error: error.message }
+      return { error: errorDeAuth(error, 'entrar') }
     }
 
     if (!data.user) {
@@ -48,7 +49,8 @@ export async function loginAction(
     if (err instanceof Error && 'digest' in err && typeof (err as { digest?: string }).digest === 'string' && (err as { digest: string }).digest.startsWith('NEXT_REDIRECT')) {
       throw err // Dejar que Next.js maneje su redirección
     }
-    return { error: err instanceof Error ? err.message : 'Error al iniciar sesión' }
+    console.error('[login] Falló el inicio de sesión:', err instanceof Error ? err.message : err)
+    return { error: errorDeAuth(null, 'entrar') }
   }
 
   if (redirectPath) {
