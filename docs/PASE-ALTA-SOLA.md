@@ -254,6 +254,6 @@ La rama sale de `origin/main` (`09b6298`, lo publicado el 13/12). Arriba tiene e
 | `6065f8a` | El punto 7: la imagen para compartir de cada local, canonical y og:url. |
 | `d53782c` | La prueba del alta de punta a punta, la foto de Malva y el alta sin seña. |
 | `718aa87` | El alias de cobro en una variable y las pruebas al día con la 0028. |
-| El último | El contraste del local pausado, la bitácora (`MULTITENANT.md`), el pase anterior marcado y este informe. |
+| Los últimos | El contraste del local pausado, la bitácora (`MULTITENANT.md`), el pase anterior marcado, este informe y dónde quedaron las capturas. |
 
 Todos con tu autoría y sin push.
