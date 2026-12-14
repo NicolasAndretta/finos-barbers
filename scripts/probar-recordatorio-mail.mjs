@@ -206,7 +206,9 @@ try {
 
   // ─── 1. La puerta ──────────────────────────────────────────────────────────
   titulo('1. La puerta: sin la llave no se manda nada')
-  await control('reset')
+  // Con cuerpo, para que vaya por POST: sin cuerpo sale un GET, que el Resend de mentira no toma
+  // como reset (y si ya estaba prendido, quedaban los mails de las otras pruebas).
+  await control('reset', {})
   const sinLlave = await correr(null)
   const otraLlave = await correr(randomBytes(32).toString('hex'))
   const cualquiera = await correr('hola')

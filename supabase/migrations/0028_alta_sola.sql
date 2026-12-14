@@ -321,6 +321,9 @@ begin
 end;
 $$;
 
+-- Es de un disparador: nadie la llama desde afuera.
+revoke all on function public.fecha_de_la_pausa() from public, anon, authenticated;
+
 drop trigger if exists locales_fecha_de_la_pausa on public.locales;
 create trigger locales_fecha_de_la_pausa
   before update of estado on public.locales

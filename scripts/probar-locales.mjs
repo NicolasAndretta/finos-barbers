@@ -217,7 +217,7 @@ try {
     const p = await nuevaPagina()
     await q(`update public.locales set estado = 'suspendido' where id = $1`, [localB])
     await p.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
-    anotar((await texto(p)).includes('no está tomando reservas'), 'suspendido: el visitante ve un aviso')
+    anotar((await texto(p)).includes('no está tomando turnos'), 'suspendido: el visitante ve un aviso')
     await pDuena.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
     anotar((await texto(pDuena)).includes('Esmaltado semipermanente'), 'su dueña lo sigue viendo (para arreglarlo)')
     await q(`update public.locales set estado = 'archivado' where id = $1`, [localB])

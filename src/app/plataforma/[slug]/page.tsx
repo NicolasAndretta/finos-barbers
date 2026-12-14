@@ -53,7 +53,10 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
   const planDelLocal = planes.find((p) => p.codigo === local.plan)
   const mensaje = enUso ? mensajeDeCobro({
     cobro, producto: PRODUCTO.nombre, local: local.nombre, plan: planDelLocal?.nombre ?? local.plan,
-    precio: PRODUCTO.mostrarPrecios && planDelLocal ? formatPrecio(planDelLocal.precio) : '', hoy, alias: PRODUCTO.cobro.alias,
+    precio: PRODUCTO.mostrarPrecios && planDelLocal ? formatPrecio(planDelLocal.precio) : '', hoy,
+    // El alias para que el local pague su plan (13/12/2026: el de Nico). Va en una variable del
+    // servidor y no en el código, que es público. Sin ella, el mensaje ofrece pasar los datos.
+    alias: process.env.ALIAS_COBRO_PLANES?.trim() ?? '',
   }) : null
   const mails = (local.duenosDetalle ?? []).map((d) => d.email).filter(Boolean)
   const pagos = enUso && rol === 'admin' ? await pagosDe(local.id) : []

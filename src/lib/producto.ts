@@ -60,15 +60,6 @@ export const PRODUCTO = {
     /** Por mail o WhatsApp, de lunes a viernes y al menos 8 horas (Disp. 954/2025). */
     horarioAtencion: 'De lunes a viernes, de 14 a 22, por WhatsApp y por mail',
   },
-  /**
-   * Cómo paga el local su plan (decidido el 13/12/2026): por transferencia al
-   * alias de Nico, o con un link de Mercado Pago si quiere usar tarjeta.
-   * Vacío a propósito: el alias lo carga Nico (el repo es público). Sin alias,
-   * los mensajes de cobro ofrecen pasar los datos por WhatsApp.
-   */
-  cobro: {
-    alias: '' as string,
-  },
   /** Fecha de la última versión de los términos y de la privacidad. */
   legalesActualizados: '14 de diciembre de 2026',
 } as const

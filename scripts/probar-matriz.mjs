@@ -88,13 +88,16 @@ const REGLAS = {
   membresias: { ver: (r, L, f, uid) => operaPrivado(r, L) || f.user_id === uid, crear: nadie, cambiar: nadie, borrar: nadie },
   // Los tokens de Mercado Pago: nadie, ni el dueño ni el admin con su sesión.
   mp_conexion: { ver: nadie, crear: nadie, cambiar: nadie, borrar: nadie },
+  // Los pagos del plan (0028): nadie desde afuera, ni el admin con su sesión. Se anotan con
+  // registrar_pago_local y se leen con pagos_del_local (las dos, solo el admin).
+  pagos_de_locales: { ver: nadie, crear: nadie, cambiar: nadie, borrar: nadie },
 }
 
 /** La columna que se "cambia" al mismo valor (no modifica nada, pero pide el permiso). */
 const COLUMNA_INOFENSIVA = {
   barberos: 'nombre', categorias: 'nombre', servicios: 'nombre', productos: 'nombre', resenas: 'nombre',
   horarios: 'desde', ausencias: 'motivo', turnos: 'hora', pedidos: 'estado', items_pedido: 'nombre',
-  transacciones: 'descripcion', membresias: 'rol', mp_conexion: 'mp_nickname',
+  transacciones: 'descripcion', membresias: 'rol', mp_conexion: 'mp_nickname', pagos_de_locales: 'nota',
 }
 
 /** Las funciones que pueden usar la clave pública o una sesión, revisadas una por una. */
@@ -139,6 +142,11 @@ const FUNCIONES_REVISADAS = {
   'marcar_sena_devuelta(p_turno uuid)': 'solo quien opera el local del turno, y solo una seña a devolver',
   // Las cuentas de la caja (0023). Lo prueba probar-escala.mjs.
   'resumen_de_caja(p_local uuid, p_desde date)': 'solo quien administra el local; si el plan no trae la caja, todo en cero: solo sumas',
+  // El alta sola, la pausa y los pagos del plan (0028). Lo prueba en detalle probar-alta.mjs.
+  'pausar_local(p_local uuid, p_motivo text)': 'solo el admin, por el pago o para revisarlo',
+  'registrar_pago_local(p_local uuid, p_meses integer, p_monto integer, p_medio text, p_nota text)': 'solo el admin; si estaba pausado por el pago, el local vuelve',
+  'pagos_del_local(p_local uuid)': 'solo el admin (si no, vacía)',
+  'cobro_del_local(p_local uuid)': 'solo quien administra el local o el equipo (si no, vacía): fechas, plan y precio',
   'handle_new_user()': 'función de un disparador: Postgres no deja llamarla desde afuera',
   'rls_auto_enable()': 'función de un disparador de eventos de producción: no se puede llamar desde afuera',
 }
@@ -205,7 +213,7 @@ try {
   // Lo de cada local: un barbero, una categoría, un servicio, un producto a la
   // vista y otro inactivo, una reseña a la vista y otra oculta, un horario, una
   // ausencia, un turno, un pedido con su renglón, un movimiento de caja, una
-  // membresía de cliente y una conexión de Mercado Pago.
+  // membresía de cliente, una conexión de Mercado Pago y un pago del plan.
   for (const L of ['A', ...LOCALES]) {
     const id = locales[L].id
     const x = locales[L]
@@ -223,6 +231,7 @@ try {
     await q(`insert into public.items_pedido (local_id, pedido_id, producto_id, nombre, precio, cantidad) values ($1, $2, $3, 'Pomada', 1000, 1)`, [id, x.pedido, x.producto])
     await q(`insert into public.transacciones (local_id, tipo, categoria, monto, descripcion, fecha, origen, created_by) values ($1, 'ingreso', 'prueba', 1, 'matriz', $2, 'manual', $3)`, [id, FECHA, c.admin.id])
     await q(`insert into public.mp_conexion (local_id, mp_user_id, access_token) values ($1, '1', 'token-de-prueba-matriz')`, [id])
+    await q(`insert into public.pagos_de_locales (local_id, monto, medio, meses, desde, hasta, nota, registrado_por) values ($1, 13900, 'transferencia', 1, '2031-01-01', '2031-01-31', 'matriz', $2)`, [id, c.admin.id])
   }
   // El cliente reservó en A; el barbero y el dueño son de A; la dueña de B, de B.
   await q(`insert into public.turnos (local_id, cliente_id, barbero_id, servicio_id, fecha, hora, estado, metodo_pago, sena_monto, sena_estado)
@@ -314,6 +323,7 @@ try {
       case 'transacciones': return { local_id: x.id, tipo: 'ingreso', categoria: 'prueba', monto: 1, descripcion: marca, fecha: FECHA, origen: 'manual', created_by: uid ?? locales.A.barbero }
       case 'membresias': return { user_id: uid ?? locales.A.barbero, local_id: x.id, rol: 'cliente' }
       case 'mp_conexion': return { local_id: x.id, mp_user_id: '2', access_token: marca }
+      case 'pagos_de_locales': return { local_id: x.id, monto: 1, medio: 'transferencia', meses: 1, desde: FECHA, hasta: FECHA, nota: marca }
       default: return null
     }
   }
@@ -405,7 +415,9 @@ try {
   for (const f of ['registrar_solicitud', 'reservar_turno', 'turno_por_link', 'cancelar_por_link', 'dejar_resena_por_link',
                    'caja_del_turno', 'anotar_devolucion', 'cancelar_turno_interno', 'resena_de_turno', 'huella_de_link',
                    // El recordatorio por mail (0027): el Voy, la cola, la llave y el reloj.
-                   'confirmar_asistencia_por_link', 'tomar_recordatorios', 'recordatorio_no_salio', 'llave_de_recordatorios_valida', 'prender_recordatorios']) {
+                   'confirmar_asistencia_por_link', 'tomar_recordatorios', 'recordatorio_no_salio', 'llave_de_recordatorios_valida', 'prender_recordatorios',
+                   // El alta sola (0028): el servidor frena a los robots antes de llamarlas.
+                   'alta_de_local', 'revisar_direccion']) {
     anotar(!expuestas.some((e) => e.startsWith(`${f}(`)), `${f} (solo el servidor) no está entre ellas`)
   }
 
@@ -439,7 +451,7 @@ try {
   // ─── Limpieza: todo lo que se creó ──────────────────────────────────────
   const ids = Object.values(locales).map((x) => x.id).filter(Boolean)
   if (ids.length) {
-    for (const t of ['mp_conexion', 'transacciones', 'items_pedido', 'pedidos', 'turnos', 'horarios', 'ausencias', 'membresias', 'resenas', 'productos', 'servicios', 'categorias', 'barberos']) {
+    for (const t of ['pagos_de_locales', 'mp_conexion', 'transacciones', 'items_pedido', 'pedidos', 'turnos', 'horarios', 'ausencias', 'membresias', 'resenas', 'productos', 'servicios', 'categorias', 'barberos']) {
       await q(`delete from public.${t} where local_id = any($1::uuid[])`, [ids])
     }
     await q(`delete from public.locales where id = any($1::uuid[])`, [ids])
@@ -454,6 +466,6 @@ try {
 
 const total = ROLES.length * LOCALES.length
 console.log(fallas === 0
-  ? `\n✓ La matriz completa da como el cuadro: 13 tablas × ${total} combinaciones de cuenta y local × 4 operaciones, más permisos, funciones y Storage.`
+  ? `\n✓ La matriz completa da como el cuadro: 14 tablas × ${total} combinaciones de cuenta y local × 4 operaciones, más permisos, funciones y Storage.`
   : `\n✗ ${fallas} control(es) fallaron.`)
 process.exit(fallas === 0 ? 0 : 1)
