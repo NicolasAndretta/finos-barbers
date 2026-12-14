@@ -43,7 +43,7 @@ export default async function ListoPage() {
   const pasos = [
     { titulo: 'Tus servicios y precios', texto: 'Arrancó con los típicos de tu rubro: cambiales el precio, la duración o sumá los tuyos.', href: panel('/admin/servicios'), boton: 'Ir a servicios' },
     { titulo: 'Tus horarios', texto: 'Quedó de lunes a sábado, de 10 a 20. Ajustalo a como trabajás.', href: panel('/admin/horarios'), boton: 'Ir a horarios' },
-    { titulo: 'Tu logo, tu color y tus redes', texto: 'Subí tu logo, elegí el color de tu página y sumá tu Instagram.', href: panel('/admin/local'), boton: 'Ir a tu local' },
+    { titulo: 'Tu logo, tu color y la seña', texto: 'Subí tu logo, elegí tu color y sumá tu Instagram. Los turnos se confirman sin seña: si querés pedirla, cargá tu alias y elegí el porcentaje.', href: panel('/admin/local'), boton: 'Ir a tu local' },
   ]
 
   return (

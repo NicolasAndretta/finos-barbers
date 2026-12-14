@@ -19,10 +19,15 @@ export const alt = 'Reservá tu turno online'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
-/** '#a78bfa' → 'rgba(167, 139, 250, 0.2)' */
-function conAlfa(hex: string, alfa: number): string {
+/**
+ * El acento mezclado con el fondo (#09090b): '#a78bfa' al 22 % → un violeta oscuro. Sin
+ * transparencias: el dibujo de next/og las pinta mal en los degradés (deja una mancha en el centro).
+ */
+function mezclado(hex: string, cuanto: number): string {
   const n = parseInt(hex.slice(1), 16)
-  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alfa})`
+  const fondo = [9, 9, 11]
+  const canal = (c: number, i: number) => Math.round(fondo[i] + (c - fondo[i]) * cuanto)
+  return `rgb(${canal((n >> 16) & 255, 0)}, ${canal((n >> 8) & 255, 1)}, ${canal(n & 255, 2)})`
 }
 
 export default async function Imagen({ params }: { params: Promise<{ local: string }> }) {
@@ -44,7 +49,7 @@ export default async function Imagen({ params }: { params: Promise<{ local: stri
           flexDirection: 'column',
           justifyContent: 'space-between',
           padding: '72px 96px',
-          background: `radial-gradient(70% 90% at 85% 15%, ${conAlfa(color, 0.22)} 0%, #09090b 70%)`,
+          background: `radial-gradient(70% 90% at 85% 15%, ${mezclado(color, 0.22)} 0%, #09090b 70%)`,
           backgroundColor: '#09090b',
           color: '#fafafa',
         }}

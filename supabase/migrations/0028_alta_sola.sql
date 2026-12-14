@@ -225,10 +225,14 @@ begin
   v_gratis := (now() at time zone 'America/Argentina/Buenos_Aires')::date + 30;
 
   begin
+    -- Sin seña (sena_porcentaje 0): todavía no cargó un alias ni conectó Mercado Pago, así que el
+    -- cliente no tendría cómo pagarla y cada turno quedaría pendiente. La prende desde su panel.
     insert into public.locales (slug, nombre, rubro, estado, plan, origen, creado_por, activado_por,
-                                activado_en, gratis_hasta, muestra_hasta, whatsapp, direccion, ciudad)
+                                activado_en, gratis_hasta, muestra_hasta, whatsapp, direccion, ciudad,
+                                sena_porcentaje)
     values (v_slug, v_nombre, p_rubro, 'activo', p_plan, 'alta', p_usuario, p_usuario,
-            now(), v_gratis, null, v_whatsapp, left(v_direccion, 120), left(v_ciudad, 80))
+            now(), v_gratis, null, v_whatsapp, left(v_direccion, 120), left(v_ciudad, 80),
+            0)
     returning id into v_id;
   exception
     when unique_violation then

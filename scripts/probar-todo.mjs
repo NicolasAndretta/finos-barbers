@@ -11,7 +11,8 @@
  *    (o APP_URL): reservas, locales, horarios, imágenes, panel del barbero,
  *    plataforma, planes, marca, la página del producto (04/11), los pedidos de
  *    baja (0019), reservar sin cuenta (0020 y 0021), escala (0023), los
- *    recordatorios (0025), el recordatorio por mail (0027) y cobros. Cobros y
+ *    recordatorios (0025), el recordatorio por mail (0027), el alta sola (0028) y
+ *    cobros. Cobros, el alta sola y
  *    el recordatorio por mail necesitan la app levantada contra el Mercado Pago
  *    y el Resend de mentira (ver arriba de probar-cobros.mjs); si no lo está,
  *    se avisa.
@@ -26,7 +27,7 @@ const PROYECTO = resolve(import.meta.dirname, '..')
 const APP = (process.env.APP_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '')
 
 const DE_LA_BASE = ['verificar-locales', 'verificar-llave-servidor', 'probar-seguridad', 'probar-aislamiento', 'probar-matriz']
-const DE_NAVEGADOR = ['probar-reservas', 'probar-locales', 'probar-horarios', 'probar-imagenes', 'probar-panel-barbero', 'probar-plataforma', 'probar-planes', 'probar-marca', 'probar-producto', 'probar-solicitudes', 'probar-sin-cuenta', 'probar-escala', 'probar-turno-a-mano', 'probar-recordatorios', 'probar-recordatorio-mail', 'probar-cobros']
+const DE_NAVEGADOR = ['probar-reservas', 'probar-locales', 'probar-horarios', 'probar-imagenes', 'probar-panel-barbero', 'probar-plataforma', 'probar-planes', 'probar-marca', 'probar-producto', 'probar-solicitudes', 'probar-sin-cuenta', 'probar-escala', 'probar-turno-a-mano', 'probar-recordatorios', 'probar-recordatorio-mail', 'probar-alta', 'probar-cobros']
 
 const appAnda = await fetch(`${APP}/roble`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.ok).catch(() => false)
 

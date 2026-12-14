@@ -31,7 +31,7 @@ begin
   )
   values (
     'malva', 'Malva Estética', 'Malva', 'Uñas, pestañas y piel, con turno.',
-    'Estudio de estética en Buenos Aires: uñas, pestañas, cejas y tratamientos faciales. Elegí el servicio, con quién y el horario, y reservá online.',
+    'Estudio de estética en Buenos Aires: uñas, pestañas, cejas y tratamientos faciales, con las mismas profesionales de siempre.',
     'demo', 'estetica', 'premium', 'violeta',
     '5491157641147', '¡Hola Malva! Quería hacer una consulta / reservar un turno.',
     'Av. Malva 850', 'CABA, Buenos Aires', 'Caballito, CABA, Buenos Aires',
