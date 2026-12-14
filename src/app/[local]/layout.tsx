@@ -16,7 +16,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { getLocal, getPermisos } from '@/lib/local'
-import { localVisible, whatsappLink } from '@/lib/local-datos'
+import { localVisible, whatsappLink, type LocalPublico } from '@/lib/local-datos'
 import { LocalProvider } from '@/components/local/LocalProvider'
 import { PwaInstallPrompt } from '@/components/ui/PwaInstallPrompt'
 import { CartelMuestra } from '@/components/local/CartelMuestra'
@@ -46,7 +46,7 @@ export default async function LocalLayout({ children, params }: Props) {
 
   if (!localVisible(local)) {
     const permisos = await getPermisos(local.id)
-    if (!permisos.editaCatalogo) return <LocalNoDisponible nombre={local.nombre} estado={local.estado} whatsapp={local.whatsapp ? whatsappLink(local) : ''} />
+    if (!permisos.editaCatalogo) return <LocalNoDisponible local={local} whatsapp={local.whatsapp ? whatsappLink(local) : ''} />
   }
 
   // Su color de acento (0017): redefine las 11 variables de la escala de
@@ -64,20 +64,35 @@ export default async function LocalLayout({ children, params }: Props) {
   )
 }
 
-// Sin link "Volver al inicio": "/" lleva a la muestra del producto (Roble), que
-// no tiene nada que ver con este local. Si tiene WhatsApp, a su WhatsApp.
-function LocalNoDisponible({ nombre, estado, whatsapp }: { nombre: string; estado: string; whatsapp: string }) {
-  const texto = estado === 'archivado'
-    ? 'Esta página ya no está disponible.'
-    : 'Por el momento no está tomando reservas desde acá.'
+// Sin link "Volver al inicio": "/" es la página del producto, que no tiene nada que ver con este
+// local. Si tiene WhatsApp, a su WhatsApp.
+//
+// Un local pausado (suspendido, 0028: no pagó a tiempo, o lo está revisando el equipo) se ve así:
+// el mismo aviso en los dos casos, sin contar por qué. No se borró nada: apenas vuelve a activo,
+// la página vuelve tal cual estaba.
+function LocalNoDisponible({ local, whatsapp }: { local: LocalPublico; whatsapp: string }) {
+  const archivado = local.estado === 'archivado'
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-2xl font-bold text-white">{nombre}</h1>
-      <p className="text-zinc-400 max-w-sm">{texto}</p>
+    <main className="min-h-screen flex flex-col items-center justify-center gap-4 px-6 py-16 text-center">
+      <h1 className="text-2xl sm:text-3xl font-bold text-white">{local.nombre}</h1>
+      <p className="text-zinc-300 max-w-sm leading-relaxed">
+        {archivado ? 'Esta página ya no está disponible.' : 'Por el momento no está tomando turnos desde acá.'}
+      </p>
       {whatsapp && (
-        <a href={whatsapp} target="_blank" rel="noopener noreferrer" className="text-sm text-zinc-300 hover:text-white underline underline-offset-4">
-          Escribinos por WhatsApp
-        </a>
+        <>
+          {!archivado && <p className="text-zinc-400 text-sm max-w-sm leading-relaxed">Para pedir un turno o hacer una consulta, escribile por WhatsApp.</p>}
+          <a
+            href={whatsapp}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center justify-center rounded-xl bg-white hover:bg-zinc-200 px-6 py-3 text-sm font-bold text-zinc-950 transition-colors"
+          >
+            Escribir por WhatsApp
+          </a>
+        </>
+      )}
+      {!archivado && local.direccion && (
+        <p className="text-xs text-zinc-500 mt-2">{[local.direccion, local.ciudad].filter(Boolean).join(', ')}</p>
       )}
     </main>
   )

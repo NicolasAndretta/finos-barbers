@@ -8,6 +8,7 @@ import { LogoutButton } from '@/components/ui/LogoutButton'
 import { Logo } from '@/components/ui/Logo'
 import { AdminNav } from '@/components/admin/AdminNav'
 import { getRolEquipo } from '@/lib/plataforma'
+import { AvisoDeCobro } from '@/components/admin/AvisoDeCobro'
 
 // El panel de administración de un local. Entra quien edita su catálogo (el
 // dueño, el admin de la plataforma, la comercial); cada uno ve lo que le toca.
@@ -61,6 +62,8 @@ export default async function AdminLayout({ children, params }: { children: Reac
 
       <main className="flex-1 flex flex-col relative">
         <div className="relative p-6 md:p-10 w-full max-w-7xl mx-auto flex flex-col gap-8">
+          {/* Lo urgente del cobro (por vencer, vencido, pausado), en todas las pantallas del panel. */}
+          <AvisoDeCobro local={local} que="urgente" />
           {children}
         </div>
       </main>

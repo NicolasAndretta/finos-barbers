@@ -6,6 +6,7 @@ import { getLocal, getPermisos } from '@/lib/local'
 import { rutaLocal } from '@/lib/local-datos'
 import { adminGetStats, adminRecordatorios } from '@/app/actions/admin'
 import { Recordatorios } from '@/components/admin/Recordatorios'
+import { AvisoDeCobro } from '@/components/admin/AvisoDeCobro'
 
 export default async function AdminDashboardPage({ params }: { params: Promise<{ local: string }> }) {
   const local = await getLocal((await params).local)
@@ -24,6 +25,7 @@ export default async function AdminDashboardPage({ params }: { params: Promise<{
         </h1>
         <p className="text-zinc-400 mt-2 text-sm">Administrá la agenda, los servicios y las reservas.</p>
       </div>
+      <AvisoDeCobro local={local} que="prueba" />
 
       <div className="grid sm:grid-cols-3 gap-6">
         {[

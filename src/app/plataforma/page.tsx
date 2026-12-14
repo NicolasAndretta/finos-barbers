@@ -5,15 +5,16 @@
 
 import Link from 'next/link'
 import { unstable_rethrow } from 'next/navigation'
-import { cuantoFaltaParaResponder, cuantoLeQueda, getResumenLocales, getSolicitudes, loQueFalta, textoGratis, type ResumenLocal, type Solicitud } from '@/lib/plataforma'
+import { cuantoFaltaParaResponder, cuantoLeQueda, getResumenLocales, getSolicitudes, hoyEnArgentina, loQueFalta, type ResumenLocal, type Solicitud } from '@/lib/plataforma'
 import { RUBROS } from '@/lib/plantillas'
 import { getPlanes } from '@/lib/planes'
-import { Chip, EstadoLocal } from '@/components/plataforma/Insignias'
+import { cobroDe, diaYMesCorto, type Cobro } from '@/lib/cobro'
+import { Chip, EstadoLocal, EtapaDeCobro, Origen } from '@/components/plataforma/Insignias'
 
 const SECCIONES: { estado: ResumenLocal['estado']; titulo: string; vacio: string }[] = [
   { estado: 'demo', titulo: 'Muestras', vacio: 'No hay muestras. Creá una para mostrarle a un local.' },
   { estado: 'activo', titulo: 'Activos', vacio: 'Todavía no hay locales activos.' },
-  { estado: 'suspendido', titulo: 'Suspendidos', vacio: '' },
+  { estado: 'suspendido', titulo: 'Pausados', vacio: '' },
   { estado: 'archivado', titulo: 'Archivados', vacio: '' },
 ]
 
@@ -37,6 +38,11 @@ async function pedidosSinResponder(): Promise<Solicitud[] | null> {
 export default async function PlataformaPage() {
   const [locales, planes, pedidos] = await Promise.all([getResumenLocales(), getPlanes(), pedidosSinResponder()])
   const nombreDelPlan = (codigo: string) => planes.find((p) => p.codigo === codigo)?.nombre ?? codigo
+  // El cobro de cada local activo o pausado (0028), con la fecha de hoy en Argentina.
+  const hoy = hoyEnArgentina()
+  const cobros = new Map(locales.map((l) => [l.id, cobroDe({ estado: l.estado, gratisHasta: l.gratisHasta, pagadoHasta: l.pagadoHasta, pausaMotivo: l.pausaMotivo, hoy })]))
+  const paraAvisar = locales.filter((l) => ['avisar', 'vencido'].includes(cobros.get(l.id)!.etapa))
+  const paraPausar = locales.filter((l) => cobros.get(l.id)!.etapa === 'pausar')
 
   return (
     <>
@@ -45,6 +51,8 @@ export default async function PlataformaPage() {
           No se pudo leer la lista de pedidos de baja y de arrepentimiento. Revisá que esté corrida la migración 0019.
         </p>
       ) : pedidos.length > 0 && <AvisoDePedidos pedidos={pedidos} />}
+
+      {(paraAvisar.length > 0 || paraPausar.length > 0) && <AvisoDeCobros paraAvisar={paraAvisar} paraPausar={paraPausar} />}
 
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
@@ -77,7 +85,7 @@ export default async function PlataformaPage() {
             </h2>
             {deEsteEstado.length ? (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                {deEsteEstado.map((l) => <Tarjeta key={l.id} local={l} plan={nombreDelPlan(l.plan)} />)}
+                {deEsteEstado.map((l) => <Tarjeta key={l.id} local={l} plan={nombreDelPlan(l.plan)} cobro={cobros.get(l.id)!} />)}
               </div>
             ) : (
               <p className="text-sm text-zinc-500">{vacio}</p>
@@ -106,6 +114,25 @@ function AvisoDePedidos({ pedidos }: { pedidos: Solicitud[] }) {
   )
 }
 
+/**
+ * Los cobros que tocan hoy (0028): a quién avisarle (vence en 5 días o menos, o ya venció) y a
+ * quién pausar (pasaron los 35 días). Nada pasa solo: se hace desde la ficha de cada uno.
+ */
+function AvisoDeCobros({ paraAvisar, paraPausar }: { paraAvisar: ResumenLocal[]; paraPausar: ResumenLocal[] }) {
+  const lista = (locales: ResumenLocal[]) => locales.map((l, i) => (
+    <span key={l.id}>
+      {i > 0 && ', '}
+      <Link href={`/plataforma/${l.slug}`} className="underline underline-offset-2 hover:text-white">{l.nombre}</Link>
+    </span>
+  ))
+  return (
+    <div role="status" className={`rounded-xl border px-4 py-3 text-sm flex flex-col gap-1 ${paraPausar.length ? 'border-red-500/40 bg-red-500/10 text-red-200' : 'border-amber-500/30 bg-amber-500/10 text-amber-200'}`}>
+      {paraPausar.length > 0 && <p><span className="font-bold">Para pausar (no pagó a los 35 días):</span> {lista(paraPausar)}</p>}
+      {paraAvisar.length > 0 && <p><span className="font-bold">Para avisarles (vence o venció):</span> {lista(paraAvisar)}</p>}
+    </div>
+  )
+}
+
 /** "hace 3 días" (fuera del componente: la hora no es parte de lo que se dibuja). */
 function haceCuanto(fecha: string): string {
   const dias = Math.floor((Date.now() - new Date(fecha).getTime()) / 86_400_000)
@@ -114,7 +141,7 @@ function haceCuanto(fecha: string): string {
   return `hace ${dias} días`
 }
 
-function Tarjeta({ local, plan }: { local: ResumenLocal; plan: string }) {
+function Tarjeta({ local, plan, cobro }: { local: ResumenLocal; plan: string; cobro: Cobro }) {
   const { obligatorio, recomendado } = loQueFalta(local)
   const rubro = RUBROS.find((r) => r.valor === local.rubro)?.nombre ?? local.rubro
   return (
@@ -129,6 +156,14 @@ function Tarjeta({ local, plan }: { local: ResumenLocal; plan: string }) {
         </div>
         <EstadoLocal estado={local.estado} />
       </div>
+      {(local.estado === 'activo' || local.estado === 'suspendido' || local.origen === 'alta') && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {local.origen === 'alta' && <Origen />}
+          {(local.estado === 'activo' || local.estado === 'suspendido') && (
+            <EtapaDeCobro etapa={cobro.etapa} detalle={cobro.vence && cobro.etapa !== 'pausado' && cobro.etapa !== 'en-revision' ? `${cobro.pago ? 'pago' : 'gratis'} hasta el ${diaYMesCorto(cobro.vence)}` : undefined} />
+          )}
+        </div>
+      )}
       {local.estado === 'demo' && (
         <div className="mt-3 flex flex-wrap gap-1.5">
           {obligatorio.length === 0 && <Chip tono="ok">Lista para activar</Chip>}
@@ -142,7 +177,6 @@ function Tarjeta({ local, plan }: { local: ResumenLocal; plan: string }) {
           : `Creada ${haceCuanto(local.creadoEn)}${local.creadoPor ? ` por ${local.creadoPor}` : ''}`}
         {local.turnosDePrueba ? ` · ${local.turnosDePrueba} turno(s) de prueba` : ''}
         {local.estado === 'demo' && local.muestraHasta ? ` · se archiva sola ${cuantoLeQueda(local.muestraHasta)}` : ''}
-        {local.estado === 'activo' && local.gratisHasta ? ` · ${textoGratis(local.gratisHasta).texto}` : ''}
       </p>
     </Link>
   )

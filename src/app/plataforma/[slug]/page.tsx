@@ -6,15 +6,17 @@
  */
 
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { getResumenLocales, loQueFalta, requireEquipo, textoGratis } from '@/lib/plataforma'
+import { notFound, unstable_rethrow } from 'next/navigation'
+import { getPagosDelLocal, getResumenLocales, hoyEnArgentina, loQueFalta, NOMBRE_MEDIO, requireEquipo, type PagoDeLocal } from '@/lib/plataforma'
 import { RUBROS } from '@/lib/plantillas'
 import { urlPublica } from '@/lib/sitio'
 import { rutaLocal } from '@/lib/local-datos'
-import { PRODUCTO } from '@/lib/producto'
+import { esDemoDelProducto, PRODUCTO } from '@/lib/producto'
 import { getPlanes } from '@/lib/planes'
-import { EstadoLocal } from '@/components/plataforma/Insignias'
-import { Activar, CambiarEstado, CambiarPlan, CompartirLink, Duenos } from './Acciones'
+import { formatPrecio } from '@/lib/format'
+import { cobroDe, diaYMesCorto, fechaLarga, mensajeDeCobro, sumarDias, DIAS_DE_GRACIA, type Cobro } from '@/lib/cobro'
+import { Chip, EstadoLocal, EtapaDeCobro, Origen } from '@/components/plataforma/Insignias'
+import { Activar, AvisarCobro, CambiarEstado, CambiarPlan, CompartirLink, Duenos, RegistrarPago } from './Acciones'
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ nueva?: string; activado?: string; cambio?: string }> }
 
@@ -22,7 +24,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ nueva?
 const AVISO_DEL_CAMBIO: Record<string, string> = {
   archivado: 'Archivada. El link ya no anda: muestra "Esta página ya no está disponible". La podés revivir cuando quieras.',
   demo: 'Revivida: el link vuelve a andar, con todo lo que tenía, por 30 días más.',
-  suspendido: 'Suspendido: su página dejó de tomar reservas. Él sigue entrando a su panel.',
+  suspendido: 'Pausado: su página muestra un aviso y no toma reservas. El dueño sigue entrando a su panel, y no se borró nada.',
   activo: 'Reactivado: su página vuelve a tomar reservas.',
 }
 
@@ -41,17 +43,25 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
   const rubro = RUBROS.find((r) => r.valor === local.rubro)?.nombre ?? local.rubro
   const panel = (ruta: string) => rutaLocal(local.slug, `/admin/${ruta}`)
   const manejaDuenos = rol === 'admin' || local.estado === 'demo'
-  // La muestra del producto (a ella lleva "/"): no se activa ni se archiva.
-  const esLaDelProducto = local.slug === PRODUCTO.localPorDefecto
+  // Las demos del producto (Roble, Malva): no se activan ni se archivan.
+  const esLaDelProducto = esDemoDelProducto(local.slug)
+
+  // El cobro (0028): en qué etapa está, el mensaje para avisarle y sus pagos (solo el admin).
+  const enUso = local.estado === 'activo' || local.estado === 'suspendido'
+  const hoy = hoyEnArgentina()
+  const cobro = cobroDe({ estado: local.estado, gratisHasta: local.gratisHasta, pagadoHasta: local.pagadoHasta, pausaMotivo: local.pausaMotivo, hoy })
+  const planDelLocal = planes.find((p) => p.codigo === local.plan)
+  const mensaje = enUso ? mensajeDeCobro({
+    cobro, producto: PRODUCTO.nombre, local: local.nombre, plan: planDelLocal?.nombre ?? local.plan,
+    precio: PRODUCTO.mostrarPrecios && planDelLocal ? formatPrecio(planDelLocal.precio) : '', hoy, alias: PRODUCTO.cobro.alias,
+  }) : null
+  const mails = (local.duenosDetalle ?? []).map((d) => d.email).filter(Boolean)
+  const pagos = enUso && rol === 'admin' ? await pagosDe(local.id) : []
 
   // En una muestra, el plan solo cambia lo que se ve (el que se paga se elige al
   // activarla); en un local en uso, es lo que se cobra.
   const seccionPlan = (
     <Seccion titulo={local.estado === 'demo' ? 'Cómo se ve en cada plan' : `Plan: ${nombreDelPlan(local.plan)}`}>
-      {local.estado === 'activo' && local.gratisHasta && (() => {
-        const g = textoGratis(local.gratisHasta)
-        return <p className={`text-sm mb-3 ${g.termino ? 'text-zinc-400' : 'text-emerald-400'}`}>{g.texto.charAt(0).toUpperCase() + g.texto.slice(1)}.</p>
-      })()}
       <CambiarPlan slug={local.slug} estado={local.estado} plan={local.plan} planes={opcionesDePlan} esAdmin={rol === 'admin'} />
     </Seccion>
   )
@@ -66,7 +76,18 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
               <h1 className="text-3xl font-extrabold text-white tracking-tight break-words">{local.nombre}</h1>
               <EstadoLocal estado={local.estado} />
             </div>
-            <p className="text-zinc-500 text-sm mt-1">/{local.slug} · {rubro}{local.creadoPor ? ` · la creó ${local.creadoPor}` : ''}</p>
+            <p className="text-zinc-500 text-sm mt-1">
+              /{local.slug} · {rubro}
+              {local.origen === 'alta'
+                ? ` · se dio de alta solo el ${new Date(local.creadoEn).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}${local.creadoPor ? ` (${local.creadoPor})` : ''}`
+                : local.creadoPor ? ` · la creó ${local.creadoPor}` : ''}
+            </p>
+            {(local.origen === 'alta' || enUso) && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {local.origen === 'alta' && <Origen />}
+                {enUso && <EtapaDeCobro etapa={cobro.etapa} />}
+              </div>
+            )}
           </div>
           <div className="flex gap-2">
             <Link href={rutaLocal(local.slug)} target="_blank" className="flex-1 sm:flex-none text-center text-sm font-semibold border border-zinc-800 hover:border-zinc-600 text-white rounded-lg px-4 py-2.5">Ver la página ↗</Link>
@@ -133,6 +154,24 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
 
       {local.estado !== 'demo' && seccionPlan}
 
+      {enUso && (
+        <Seccion titulo="Cobro" detalle="Aviso a los 25 días; si a los 35 no pagó, se pausa (sin borrar nada) y vuelve apenas paga. Nada pasa solo: lo hacés desde acá.">
+          <div className="flex flex-col gap-5">
+            <p className="text-sm text-zinc-200">{lineaDelCobro(cobro, hoy, local.pausadoEn)}</p>
+            {mensaje && <AvisarCobro mensaje={mensaje} whatsapp={local.whatsapp} mails={mails} nombre={local.nombre} />}
+            {rol === 'admin' ? (
+              <RegistrarPago slug={local.slug} precio={planDelLocal?.precio ?? 0} plan={planDelLocal?.nombre ?? local.plan} />
+            ) : (
+              <p className="text-sm text-zinc-400">Los pagos los anota solo el admin.</p>
+            )}
+            {rol === 'admin' && pagos === null && (
+              <p role="alert" className="text-sm text-amber-200">No se pudieron leer los pagos. Revisá que esté corrida la migración 0028.</p>
+            )}
+            {rol === 'admin' && pagos && pagos.length > 0 && <ListaDePagos pagos={pagos} />}
+          </div>
+        </Seccion>
+      )}
+
       <Seccion titulo="Estado">
         {esLaDelProducto ? (
           <p className="text-sm text-zinc-400">Es la muestra del producto (la dirección sola lleva acá): no se activa ni se archiva.</p>
@@ -141,6 +180,72 @@ export default async function FichaDelLocal({ params, searchParams }: Props) {
         )}
       </Seccion>
     </>
+  )
+}
+
+/** Los pagos (null si no se pudieron leer: por ejemplo, sin la migración 0028). */
+async function pagosDe(localId: string): Promise<PagoDeLocal[] | null> {
+  try {
+    return await getPagosDelLocal(localId)
+  } catch (err) {
+    unstable_rethrow(err)
+    console.error('[plataforma] No se pudieron leer los pagos:', err instanceof Error ? err.message : err)
+    return null
+  }
+}
+
+/** En qué está el cobro, dicho en una línea. */
+function lineaDelCobro(cobro: Cobro, hoy: string, pausadoEn: string | null): string {
+  const vence = cobro.vence ? fechaLarga(cobro.vence, hoy) : ''
+  const que = cobro.pago ? 'Pagado hasta' : 'Gratis hasta'
+  const dias = cobro.dias ?? 0
+  const desde = pausadoEn ? ` desde el ${new Date(pausadoEn).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}` : ''
+  switch (cobro.etapa) {
+    case 'prueba':
+    case 'al-dia':
+      return `${que} el ${vence} (${dias === 1 ? 'falta 1 día' : `faltan ${dias} días`}).`
+    case 'avisar':
+      return `${que} el ${vence} (${dias === 0 ? 'vence hoy' : dias === 1 ? 'vence mañana' : `vence en ${dias} días`}): toca avisarle.`
+    case 'vencido':
+      return `Venció el ${vence} (hace ${-dias === 1 ? '1 día' : `${-dias} días`}). Si no paga, se pausa el ${fechaLarga(sumarDias(cobro.vence!, DIAS_DE_GRACIA), hoy)}.`
+    case 'pausar':
+      return `Venció el ${vence} (hace ${-dias} días): ya pasaron los 35. Toca pausarlo (abajo, en Estado).`
+    case 'pausado':
+      return `Pausado por falta de pago${desde}. Vuelve solo apenas anotás el pago.${vence ? ` Lo pagado o gratis llegaba hasta el ${vence}.` : ''}`
+    case 'en-revision':
+      return `Pausado para revisarlo${desde}. Vuelve cuando lo reactivás (abajo, en Estado).`
+    case 'sin-fecha':
+      return 'Activo sin fecha de prueba ni de pago anotada (se activó antes de la 0026). Cuando pague, anotalo acá.'
+    default:
+      return ''
+  }
+}
+
+function ListaDePagos({ pagos }: { pagos: PagoDeLocal[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      <h3 className="text-sm font-bold text-white">Pagos anotados</h3>
+      <ul className="flex flex-col divide-y divide-zinc-900 border border-zinc-900 rounded-lg">
+        {pagos.map((p) => (
+          <li key={p.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-4">
+            <div className="min-w-0">
+              <p className="text-sm text-white font-semibold">
+                {formatPrecio(p.monto)} · {p.meses === 1 ? '1 mes' : `${p.meses} meses`} · {NOMBRE_MEDIO[p.medio] ?? p.medio}
+              </p>
+              <p className="text-xs text-zinc-500">
+                Cubre del {diaYMesCorto(p.desde)} al {diaYMesCorto(p.hasta)}{p.nota ? ` · ${p.nota}` : ''}
+              </p>
+            </div>
+            <p className="text-xs text-zinc-500 shrink-0">
+              {new Date(p.creado).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })}
+              {p.registradoPor ? ` · ${p.registradoPor}` : ''}
+            </p>
+          </li>
+        ))}
+      </ul>
+      {/* Chip, para que la lista avise si se usan los 60 que trae la base. */}
+      {pagos.length >= 60 && <Chip tono="suave">Se ven los últimos 60</Chip>}
+    </div>
   )
 }
 

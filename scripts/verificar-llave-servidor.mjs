@@ -42,6 +42,9 @@ const REVISADOS = {
   'src/app/actions/mi-turno.ts#pagarSenaPorLink': 'pagar la seña con el link de un turno (06/12): antes se revisa que el turno sea del local de la página; lee el mail y guarda el cobro de ESE turno (eq id y eq local_id)',
   'src/app/actions/mi-turno.ts#dejarResenaPorLink': 'reseña con el link de un turno: dejar_resena_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
   'src/app/actions/mi-turno.ts#confirmarAsistenciaPorLink': 'el "Sí, voy" del recordatorio (0027): confirmar_asistencia_por_link busca por la huella del token; antes se revisa que el turno sea del local de la página',
+  // El alta sola (0028): las funciones las puede llamar solo el servidor, que antes frena a los robots.
+  'src/app/actions/alta.ts#estadoDe': 'el alta sola: revisar_direccion (solo el servidor) dice si una dirección está libre; no lee ni cambia nada de ningún local (prueba la regla y la deshace)',
+  'src/app/actions/alta.ts#crearMiLocal': 'el alta sola: alta_de_local (solo el servidor: así el tope por conexión no se saltea) con la cuenta de la sesión (getUser verifica la firma), no una que mande el formulario; la base revisa el mail confirmado, un local por cuenta y el tope por día, y crea el local de ESA cuenta',
   // El recordatorio por mail (0027): lo pide el reloj de la base con su llave.
   'src/lib/recordatorios.ts#mandarRecordatorios': 'tomar_recordatorios (solo el servidor) revisa la llave del reloj y toma los turnos de TODOS los locales activos a propósito: cada mail sale con los datos de SU turno y de SU local (se compara el local_id); recordatorio_no_salio devuelve a la cola solo los ids que se tomaron',
   'src/lib/turnos-servidor.ts#turnoPorLink': 'la página del link de un turno: turno_por_link busca por la huella del token (no se puede listar); la página compara el local',

@@ -19,6 +19,13 @@ export const PRODUCTO = {
    */
   localPorDefecto: 'roble',
   /**
+   * Las demos del producto (14/12/2026): Roble (barbería) y Malva (estética,
+   * con uñas y pestañas). Se muestran en la página del producto, no vencen y no
+   * se activan ni se archivan desde la plataforma. Malva la crea
+   * scripts/demo-malva.mjs.
+   */
+  demos: ['roble', 'malva'] as string[],
+  /**
    * La página del producto muestra el precio de cada plan. El precio todavía
    * es una hipótesis: con `false` se ven los planes y lo que trae cada uno,
    * sin el precio, y en su lugar la muestra gratis.
@@ -53,9 +60,23 @@ export const PRODUCTO = {
     /** Por mail o WhatsApp, de lunes a viernes y al menos 8 horas (Disp. 954/2025). */
     horarioAtencion: 'De lunes a viernes, de 14 a 22, por WhatsApp y por mail',
   },
+  /**
+   * Cómo paga el local su plan (decidido el 13/12/2026): por transferencia al
+   * alias de Nico, o con un link de Mercado Pago si quiere usar tarjeta.
+   * Vacío a propósito: el alias lo carga Nico (el repo es público). Sin alias,
+   * los mensajes de cobro ofrecen pasar los datos por WhatsApp.
+   */
+  cobro: {
+    alias: '' as string,
+  },
   /** Fecha de la última versión de los términos y de la privacidad. */
   legalesActualizados: '5 de noviembre de 2026',
 } as const
+
+/** ¿Es una de las demos del producto (Roble, Malva)? */
+export function esDemoDelProducto(slug: string): boolean {
+  return PRODUCTO.demos.includes(slug)
+}
 
 /** Un dato del titular que todavía no se completó (va entre corchetes). */
 export function esProvisorio(valor: string): boolean {

@@ -3,8 +3,8 @@
  *
  * Cliente de Resend y funciones de envío de correo: los de los turnos (al
  * cliente), el recordatorio 24 horas antes (0027, lo dispara el reloj de la
- * base: ver src/lib/recordatorios.ts) y el aviso al equipo cuando entra un
- * pedido de baja o de arrepentimiento.
+ * base: ver src/lib/recordatorios.ts) y los avisos al equipo: cuando entra un
+ * pedido de baja o de arrepentimiento, y cuando un local se da de alta solo (0028).
  *
  * Cada mail sale con el nombre del local del turno (Fase 6: hasta ahí decían
  * "Roble Barbería" para cualquier local), y solo si el local está ACTIVO: en
@@ -324,6 +324,70 @@ export async function sendAvisoSolicitud(datos: DatosSolicitud): Promise<Resulta
         ${fila('Local', datos.local)}
         ${datos.detalle ? fila('Detalle', datos.detalle) : ''}
         <p style="margin:16px 0 0;font-size:13px;color:#71717a;">Hay que responderle dentro de las 24 horas. Cuando lo hagas, marcalo en la plataforma, en Pedidos.</p>
+      </div>`,
+    })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, id: data!.id }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'No se pudo mandar el aviso.' }
+  }
+}
+
+// ─── El aviso al equipo: un local se dio de alta solo (0028) ──────────────────
+
+export interface DatosAlta {
+  local: string
+  slug: string
+  rubro: string
+  plan: string
+  dueno: string
+  mail: string
+  whatsapp: string
+  direccion: string
+  /** AAAA-MM-DD */
+  gratisHasta: string
+  /** La dirección pública del sitio, para los links (vacía: van sin link). */
+  url: string
+}
+
+/**
+ * Le avisa al equipo (AVISOS_MAIL) que un local se dio de alta solo, con lo que
+ * hace falta para mirarlo y, si es trucho, pausarlo desde la plataforma. Es una
+ * ayuda, como el aviso de los pedidos: el local ya está creado y se ve en
+ * /plataforma con la marca "Se dio de alta solo".
+ */
+export async function sendAvisoAlta(datos: DatosAlta): Promise<ResultadoEnvio> {
+  const destino = process.env.AVISOS_MAIL
+  if (!destino) return { ok: false, error: 'Falta AVISOS_MAIL: el local quedó creado, pero no se avisó por mail.' }
+  if (!process.env.RESEND_API_KEY) return { ok: false, error: 'Falta RESEND_API_KEY: el local quedó creado, pero no se avisó por mail.' }
+
+  const fila = (etiqueta: string, valor: string) =>
+    `<p style="margin:0 0 8px;font-size:15px;color:#18181b;"><strong>${escapeHtml(etiqueta)}:</strong> ${escapeHtml(valor)}</p>`
+  const link = (ruta: string, textoLink: string) => datos.url
+    ? `<a href="${escapeHtml(datos.url + ruta)}" style="color:#18181b;font-weight:700;">${escapeHtml(textoLink)}</a>`
+    : escapeHtml(textoLink)
+  const [anio, mes, dia] = datos.gratisHasta.split('-')
+  const gratis = dia ? `${dia}/${mes}/${anio}` : datos.gratisHasta
+  try {
+    const { data, error } = await resend.emails.send({
+      from: remitente(PRODUCTO.nombre),
+      to: destino,
+      // Responder este mail le escribe al dueño del local nuevo.
+      replyTo: datos.mail,
+      subject: `Local nuevo: ${datos.local} (${datos.rubro}) se dio de alta solo`,
+      html: `<div style="font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;padding:24px;">
+        <h2 style="margin:0 0 16px;font-size:18px;color:#18181b;">Se dio de alta un local</h2>
+        ${fila('Local', datos.local)}
+        ${fila('Dirección web', `/${datos.slug}`)}
+        ${fila('Rubro', datos.rubro)}
+        ${fila('Plan', datos.plan)}
+        ${fila('Dueño', datos.dueno)}
+        ${fila('Mail', datos.mail)}
+        ${fila('WhatsApp', datos.whatsapp)}
+        ${fila('Dirección', datos.direccion)}
+        ${fila('Gratis hasta', gratis)}
+        <p style="margin:16px 0 0;font-size:15px;color:#18181b;">${link(`/${datos.slug}`, 'Ver su página')} · ${link(`/plataforma/${datos.slug}`, 'Abrirlo en la plataforma')}</p>
+        <p style="margin:16px 0 0;font-size:13px;color:#71717a;">Ya está andando y tomando turnos. Si parece trucho, pausalo desde la plataforma ("Pausar para revisarlo"): no se borra nada y el público ve un aviso.</p>
       </div>`,
     })
     if (error) return { ok: false, error: error.message }

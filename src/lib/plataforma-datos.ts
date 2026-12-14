@@ -35,8 +35,44 @@ export type ResumenLocal = {
   muestraHasta: string | null
   /** El plan (Fase 7; el Individual desde la 0026): individual · basico · pro · premium. */
   plan: 'individual' | 'basico' | 'pro' | 'premium'
-  /** Hasta qué día no paga (0026: 30 días desde que se activó). Solo en un local activo. */
+  /** Hasta qué día no paga (0026: 30 días desde que se activó). En un local activo o pausado. */
   gratisHasta: string | null
+  /** Quién lo creó (0028): el equipo, o el dueño solo, desde /empezar. */
+  origen: 'equipo' | 'alta'
+  /** Por qué está pausado (0028): por el pago, o para revisarlo. null si no está pausado. */
+  pausaMotivo: 'pago' | 'revision' | null
+  pausadoEn: string | null
+  /** Hasta qué día está pago el plan (0028). null: nunca pagó (rige gratisHasta). */
+  pagadoHasta: string | null
+  /** El último pago (solo lo ve el admin). */
+  ultimoPago: { monto: number; medio: string; meses: number; hasta: string; creado: string } | null
+  /** El WhatsApp del local (público: está en su página), para avisarle. */
+  whatsapp: string | null
+}
+
+/** Un pago del plan de un local (0028), del más nuevo al más viejo. */
+export type PagoDeLocal = {
+  id: string
+  monto: number
+  medio: string
+  meses: number
+  desde: string
+  hasta: string
+  nota: string | null
+  registradoPor: string | null
+  creado: string
+}
+
+export const NOMBRE_MEDIO: Record<string, string> = {
+  transferencia: 'Transferencia',
+  mercadopago: 'Mercado Pago',
+  efectivo: 'Efectivo',
+  otro: 'Otro',
+}
+
+/** Hoy, en la hora de Buenos Aires: "2026-12-14". */
+export function hoyEnArgentina(ahora: number = Date.now()): string {
+  return new Date(ahora).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
 }
 
 /** Un pedido de baja o de arrepentimiento (migración 0019), con la forma que usa la web. */
@@ -115,6 +151,6 @@ export function loQueFalta(r: ResumenLocal): { obligatorio: string[]; recomendad
 export const NOMBRE_ESTADO: Record<ResumenLocal['estado'], string> = {
   demo: 'Muestra',
   activo: 'Activo',
-  suspendido: 'Suspendido',
+  suspendido: 'Pausado',
   archivado: 'Archivado',
 }

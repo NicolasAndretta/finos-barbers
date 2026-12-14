@@ -23,7 +23,7 @@ export function CartelMuestra() {
       <div role="note" className="w-full bg-zinc-800 text-zinc-100 text-center text-xs sm:text-sm font-semibold px-4 py-1.5">
         {local.estado === 'archivado'
           ? 'Archivada: el público no la ve (dice "Esta página ya no está disponible"). La ves vos porque la administrás.'
-          : 'Suspendido: el público no puede reservar. Lo ves vos porque lo administrás.'}
+          : 'Pausada: el público ve un aviso y no puede reservar. No se borró nada. La ves vos porque la administrás.'}
       </div>
     )
   }

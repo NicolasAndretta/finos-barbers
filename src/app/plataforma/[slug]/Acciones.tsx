@@ -9,10 +9,11 @@
 import React, { useActionState, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import {
-  activarLocal, cambiarEstadoLocal, cambiarPlan, extenderMuestra, invitarDueno, otroLinkDeDueno, quitarDueno,
-  type EstadoInvitar, type ResultadoActivar,
+  activarLocal, cambiarEstadoLocal, cambiarPlan, extenderMuestra, invitarDueno, otroLinkDeDueno, pausarLocal, quitarDueno,
+  registrarPagoLocal, type EstadoInvitar, type EstadoPago, type ResultadoActivar,
 } from '@/app/actions/plataforma'
-import { cuantoLeQueda, diaYMes, type DuenoDelLocal, type OpcionDePlan, type ResumenLocal } from '@/lib/plataforma-datos'
+import { cuantoLeQueda, diaYMes, NOMBRE_MEDIO, type DuenoDelLocal, type OpcionDePlan, type ResumenLocal } from '@/lib/plataforma-datos'
+import { diaYMesCorto } from '@/lib/cobro'
 import { formatPrecio } from '@/lib/format'
 import { Spinner } from '@/components/ui/Spinner'
 import { Confirmacion } from '@/components/ui/Confirmacion'
@@ -274,24 +275,37 @@ export function Activar({ slug, faltan, turnosDePrueba, planes, planActual }: { 
 
 // ─── Los otros estados ───────────────────────────────────────────────────────
 
-type Cambio = { a: ResumenLocal['estado']; texto: string; explicacion: string; soloAdmin: boolean; pregunta: string; detalle: string; si: string }
+type Cambio = {
+  id: string; a: ResumenLocal['estado']; texto: string; explicacion: string; soloAdmin: boolean; pregunta: string; detalle: string; si: string
+  /** Pausar (0028): por qué. */
+  motivo?: 'pago' | 'revision'
+}
 
 const CAMBIOS: Record<ResumenLocal['estado'], Cambio[]> = {
   demo: [{
-    a: 'archivado', texto: 'Archivar la muestra', explicacion: 'Si no se vendió. El link deja de andar; se puede revivir cuando quieras.', soloAdmin: false,
+    id: 'archivar', a: 'archivado', texto: 'Archivar la muestra', explicacion: 'Si no se vendió. El link deja de andar; se puede revivir cuando quieras.', soloAdmin: false,
     pregunta: '¿Archivar la muestra?', si: 'Sí, archivar',
     detalle: 'Quien abra el link va a ver "Esta página ya no está disponible". Vos la seguís viendo, con un cartel de archivada, y la podés revivir cuando quieras.',
   }],
   archivado: [{
-    a: 'demo', texto: 'Revivir la muestra', explicacion: 'Vuelve a ser una muestra, con todo lo que tenía, por 30 días.', soloAdmin: false,
+    id: 'revivir', a: 'demo', texto: 'Revivir la muestra', explicacion: 'Vuelve a ser una muestra, con todo lo que tenía, por 30 días.', soloAdmin: false,
     pregunta: '¿Revivir la muestra?', si: 'Sí, revivir', detalle: 'El link vuelve a andar, con todo lo que tenía, y vence en 30 días.',
   }],
+  // La pausa (0028): el público ve un aviso, no se borra nada, el dueño sigue entrando a su panel.
   activo: [{
-    a: 'suspendido', texto: 'Suspender', explicacion: 'Si dejó de pagar: su página deja de tomar reservas. Él sigue entrando a su panel.', soloAdmin: true,
-    pregunta: '¿Suspender el local?', si: 'Sí, suspender', detalle: 'Su página deja de tomar reservas. El dueño sigue entrando a su panel, y no se borra nada.',
+    id: 'pausar-pago', a: 'suspendido', motivo: 'pago', texto: 'Pausar por falta de pago', soloAdmin: true,
+    explicacion: 'A los 35 días sin pagar. Vuelve sola apenas anotás su pago.',
+    pregunta: '¿Pausar el local por falta de pago?', si: 'Sí, pausar',
+    detalle: 'Su página muestra un aviso y deja de tomar reservas. El dueño sigue entrando a su panel y no se borra nada. Apenas anotás su pago, vuelve sola.',
+  }, {
+    id: 'pausar-revision', a: 'suspendido', motivo: 'revision', texto: 'Pausar para revisarlo', soloAdmin: true,
+    explicacion: 'Si parece trucho o hay algo raro. Vuelve cuando lo reactivás.',
+    pregunta: '¿Pausar el local para revisarlo?', si: 'Sí, pausar',
+    detalle: 'Su página muestra un aviso y deja de tomar reservas (y de mandar mails). El dueño sigue entrando a su panel y no se borra nada. Vuelve cuando lo reactivás.',
   }],
   suspendido: [{
-    a: 'activo', texto: 'Reactivar', explicacion: 'Su página vuelve a tomar reservas.', soloAdmin: true,
+    id: 'reactivar', a: 'activo', texto: 'Reactivar', soloAdmin: true,
+    explicacion: 'Su página vuelve a tomar reservas. Si se pausó por el pago, anotá el pago (en Cobro): vuelve sola.',
     pregunta: '¿Reactivar el local?', si: 'Sí, reactivar', detalle: 'Su página vuelve a tomar reservas.',
   }],
 }
@@ -300,10 +314,12 @@ export function CambiarEstado({ slug, estado, esAdmin, muestraHasta }: { slug: s
   const router = useRouter()
   const [error, setError] = useState('')
   const [pendiente, startTransition] = useTransition()
-  const [confirmando, setConfirmando] = useState<ResumenLocal['estado'] | null>(null)
+  const [confirmando, setConfirmando] = useState<string | null>(null)
   const opciones = CAMBIOS[estado]
   const cambiar = (o: Cambio) => startTransition(async () => {
-    const r = await cambiarEstadoLocal(conLocal(slug, { estado: o.a }))
+    const r = o.motivo
+      ? await pausarLocal(conLocal(slug, { motivo: o.motivo }))
+      : await cambiarEstadoLocal(conLocal(slug, { estado: o.a }))
     setError(r.error ?? '')
     setConfirmando(null)
     // Sin el "?nueva" de cuando se creó: el aviso pasa a ser el del cambio.
@@ -330,15 +346,15 @@ export function CambiarEstado({ slug, estado, esAdmin, muestraHasta }: { slug: s
       )}
       {opciones.map((o) => (
         o.soloAdmin && !esAdmin ? (
-          <p key={o.a} className="text-sm text-zinc-400">{o.texto}: lo hace solo el admin.</p>
-        ) : confirmando === o.a ? (
-          <Confirmacion tono="aviso" key={o.a} pregunta={o.pregunta} detalle={o.detalle} si={o.si} onSi={() => cambiar(o)} onNo={() => setConfirmando(null)} pendiente={pendiente} />
+          <p key={o.id} className="text-sm text-zinc-400">{o.texto}: lo hace solo el admin.</p>
+        ) : confirmando === o.id ? (
+          <Confirmacion tono="aviso" key={o.id} pregunta={o.pregunta} detalle={o.detalle} si={o.si} onSi={() => cambiar(o)} onNo={() => setConfirmando(null)} pendiente={pendiente} />
         ) : (
-          <div key={o.a} className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div key={o.id} className="flex flex-col sm:flex-row sm:items-center gap-3">
             <button
               type="button"
               disabled={pendiente}
-              onClick={() => setConfirmando(o.a)}
+              onClick={() => setConfirmando(o.id)}
               className={`${botonSecundarioCls} shrink-0`}
             >
               {o.texto}
@@ -386,6 +402,143 @@ export function CambiarPlan({ slug, estado, plan, planes, esAdmin }: { slug: str
         </button>
       </div>
       {aviso && <Aviso ok={aviso.ok} texto={aviso.texto} />}
+    </div>
+  )
+}
+
+
+// ─── El cobro (0028) ─────────────────────────────────────────────────────────
+
+/**
+ * Avisarle al local que vence (o que se pausó), con el mensaje ya armado: por
+ * su WhatsApp o por mail a sus dueños. Lo puede usar todo el equipo.
+ */
+export function AvisarCobro({ mensaje, whatsapp, mails, nombre }: { mensaje: string; whatsapp: string | null; mails: string[]; nombre: string }) {
+  const [copiado, setCopiado] = useState(false)
+  const asunto = `Tu página de ${nombre}: el pago del plan`
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(mensaje)
+      setCopiado(true)
+      setTimeout(() => setCopiado(false), 2500)
+    } catch {
+      // Sin permiso para el portapapeles: el mensaje está a la vista para copiarlo a mano.
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm text-zinc-300 bg-zinc-900 border border-zinc-800 rounded-lg px-4 py-3 whitespace-pre-line">{mensaje}</p>
+      <div className="flex flex-col sm:flex-row flex-wrap gap-2">
+        {whatsapp && (
+          <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(mensaje)}`} target="_blank" rel="noopener noreferrer" className={botonCls}>
+            Avisarle por WhatsApp
+          </a>
+        )}
+        {mails.length > 0 && (
+          <a href={`mailto:${mails.join(',')}?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(mensaje)}`} className={botonSecundarioCls}>
+            Avisarle por mail
+          </a>
+        )}
+        <button type="button" onClick={copiar} className={botonSecundarioCls}>{copiado ? '✓ Copiado' : 'Copiar el mensaje'}</button>
+      </div>
+      {!whatsapp && !mails.length && <p className="text-xs text-zinc-500">No tiene WhatsApp cargado: copiá el mensaje y mandáselo por donde hablen.</p>}
+    </div>
+  )
+}
+
+/**
+ * Anotar un pago del plan (solo el admin). El monto sale del precio del plan
+ * por los meses (el año: pagás 10, usás 12), y se puede cambiar.
+ */
+export function RegistrarPago({ slug, precio, plan }: { slug: string; precio: number; plan: string }) {
+  const [abierto, setAbierto] = useState(false)
+  const [meses, setMeses] = useState(1)
+  const [monto, setMonto] = useState(String(precio))
+  const [montoTocado, setMontoTocado] = useState(false)
+  const [medio, setMedio] = useState('transferencia')
+  const [nota, setNota] = useState('')
+  const [confirmando, setConfirmando] = useState(false)
+  const [resultado, setResultado] = useState<EstadoPago | null>(null)
+  const [pendiente, startTransition] = useTransition()
+
+  const sugerido = (m: number) => String(precio * (m === 12 ? 10 : m))
+  const cambiarMeses = (m: number) => {
+    setMeses(m)
+    if (!montoTocado) setMonto(sugerido(m))
+  }
+  const montoNumero = Number(monto.replace(/[^\d]/g, '')) || 0
+  const anotar = () => startTransition(async () => {
+    const r = await registrarPagoLocal(conLocal(slug, { meses: String(meses), monto: String(montoNumero), medio, nota }))
+    setConfirmando(false)
+    setResultado(r)
+    if (!r.error) {
+      setAbierto(false)
+      setNota('')
+      setMontoTocado(false)
+      setMeses(1)
+      setMonto(sugerido(1))
+    }
+  })
+
+  return (
+    <div className="flex flex-col gap-3">
+      {resultado && !resultado.error && resultado.hasta && (
+        <Aviso ok texto={`Pago anotado: cubre del ${diaYMesCorto(resultado.desde!)} al ${diaYMesCorto(resultado.hasta)}.${resultado.reactivado ? ' Su página volvió a andar.' : ''}`} />
+      )}
+      {!abierto ? (
+        <div>
+          <button type="button" onClick={() => { setAbierto(true); setResultado(null) }} className={botonSecundarioCls}>Anotar un pago</button>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4 bg-zinc-900/60 border border-zinc-800 rounded-lg p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-zinc-400">
+              Cuántos meses paga
+              <select value={meses} onChange={(e) => cambiarMeses(Number(e.target.value))} className={inputCls}>
+                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                  <option key={m} value={m}>{m === 1 ? '1 mes' : m === 12 ? '12 meses (el año: paga 10)' : `${m} meses`}</option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-xs font-semibold text-zinc-400">
+              Cuánto pagó (pesos)
+              <input inputMode="numeric" value={monto} onChange={(e) => { setMonto(e.target.value); setMontoTocado(true) }} className={inputCls} />
+            </label>
+          </div>
+          <fieldset className="flex flex-col gap-1.5">
+            <legend className="text-xs font-semibold text-zinc-400 mb-1.5">Cómo pagó</legend>
+            <div className="flex flex-wrap gap-2">
+              {Object.entries(NOMBRE_MEDIO).map(([valor, nombreMedio]) => (
+                <button key={valor} type="button" role="radio" aria-checked={medio === valor} onClick={() => setMedio(valor)}
+                  className={`text-sm rounded-lg border px-3 py-2 cursor-pointer transition-colors ${medio === valor ? 'border-amber-500 bg-amber-500/10 text-white' : 'border-zinc-800 text-zinc-300 hover:border-zinc-600'}`}>
+                  {nombreMedio}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          <label className="flex flex-col gap-1.5 text-xs font-semibold text-zinc-400">
+            Nota (opcional)
+            <input value={nota} maxLength={300} onChange={(e) => setNota(e.target.value)} className={inputCls} placeholder="Ej.: transferencia del 14/12" />
+          </label>
+          {confirmando ? (
+            <Confirmacion
+              tono="aviso"
+              pregunta={`¿Anotar ${formatPrecio(montoNumero)} por ${meses === 1 ? '1 mes' : `${meses} meses`} del plan ${plan}?`}
+              detalle="Corre la fecha hasta la que está pago. Si estaba pausado por no pagar, su página vuelve a andar."
+              si="Sí, anotar"
+              onSi={anotar}
+              onNo={() => setConfirmando(false)}
+              pendiente={pendiente}
+            />
+          ) : (
+            <div className="flex flex-col sm:flex-row gap-2">
+              <button type="button" disabled={montoNumero <= 0} onClick={() => setConfirmando(true)} className={botonCls}>Anotar el pago</button>
+              <button type="button" onClick={() => setAbierto(false)} className={botonSecundarioCls}>Cancelar</button>
+            </div>
+          )}
+        </div>
+      )}
+      {resultado?.error && <Aviso ok={false} texto={resultado.error} />}
     </div>
   )
 }

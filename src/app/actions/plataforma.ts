@@ -244,3 +244,47 @@ export async function cambiarPlan(formData: FormData): Promise<{ error?: string 
   refrescarTodo()
   return {}
 }
+
+// ─── El cobro (0028): pausar y anotar los pagos ─────────────────────────────
+// Lo decidido el 13/12: aviso a los 25 días; si a los 35 no pagó, la página se pausa sin borrar
+// nada y vuelve apenas paga. Nada pasa solo: lo hace el admin desde la ficha del local. Las
+// funciones de la base revisan otra vez que sea el admin.
+
+/** Pausa un local activo: por el pago, o para revisarlo (por ejemplo, un alta trucha). */
+export async function pausarLocal(formData: FormData): Promise<{ error?: string }> {
+  const local = await localDeAccion(formData.get('local'))
+  const motivo = texto(formData, 'motivo', 20)
+  if (motivo !== 'pago' && motivo !== 'revision') return { error: 'Decí por qué se pausa: por el pago o para revisarlo.' }
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('pausar_local', { p_local: local.id, p_motivo: motivo })
+  if (error) return { error: error.message }
+  refrescarTodo()
+  return {}
+}
+
+export type EstadoPago = { error?: string; desde?: string; hasta?: string; reactivado?: boolean }
+
+const MEDIOS_DE_PAGO = ['transferencia', 'mercadopago', 'efectivo', 'otro']
+
+/**
+ * Anota un pago del plan: corre la fecha hasta la que está pago y, si estaba
+ * pausado por no pagar, lo vuelve a activar.
+ */
+export async function registrarPagoLocal(formData: FormData): Promise<EstadoPago> {
+  const local = await localDeAccion(formData.get('local'))
+  const meses = Number(texto(formData, 'meses', 3))
+  const monto = Number(texto(formData, 'monto', 12).replace(/[^\d]/g, ''))
+  const medio = texto(formData, 'medio', 20)
+  const nota = texto(formData, 'nota', 300)
+  if (!Number.isInteger(meses) || meses < 1 || meses > 12) return { error: 'Los meses van de 1 a 12.' }
+  if (!Number.isInteger(monto) || monto <= 0) return { error: 'Poné el monto que pagó.' }
+  if (!MEDIOS_DE_PAGO.includes(medio)) return { error: 'Elegí cómo pagó.' }
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('registrar_pago_local', {
+    p_local: local.id, p_meses: meses, p_monto: monto, p_medio: medio, p_nota: nota,
+  })
+  if (error) return { error: error.message }
+  refrescarTodo()
+  const r = data as { desde: string; hasta: string; reactivado: boolean }
+  return { desde: r.desde, hasta: r.hasta, reactivado: r.reactivado }
+}
