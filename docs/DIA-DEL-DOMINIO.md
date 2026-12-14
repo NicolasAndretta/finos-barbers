@@ -1,5 +1,8 @@
 # El día del dominio de Retoque
 
+> ✅ **Hecho el 13/12/2026.** Lo que quedó y lo que falta están en
+> [`PASE-DESPUES-DEL-DOMINIO.md`](PASE-DESPUES-DEL-DOMINIO.md). Lo de abajo queda como registro.
+
 > Para Nico. De arriba a abajo, el día que `retoque.com.ar` pasa a ser la dirección de Retoque. El
 > código está listo en la rama `lanzamiento/dominio-retoque`, **al día con lo publicado el 13/12**
 > (`main` = `6658d5a`: los planes en pesos, el rebrief y el recordatorio por mail). Publicarla es un
