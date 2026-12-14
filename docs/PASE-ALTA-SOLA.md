@@ -218,6 +218,9 @@ tareas, el `node` de "next start -p 3000". Yo probé en el **3001**.
     ficha trae el alias de `ALIAS_COBRO_PLANES`.
   - Las miré a ojo, en el ancho del celu y en el de la compu. Salió un arreglo: la dirección del
     local pausado tenía poco contraste (4,1:1, y el texto chico pide 4,5:1). Ahora va más clara.
+  - Las capturas quedaron en la PC, fuera del repo (`_e2e_shots/` está en el `.gitignore`): las de
+    las pruebas en `_e2e_shots/`, y las del barrido en `_e2e_shots/barrido-14-12/` (en 320 y en 1440,
+    de cada pantalla y en los dos navegadores).
 
 ## Lo que encontré de paso
 
