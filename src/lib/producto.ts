@@ -70,7 +70,7 @@ export const PRODUCTO = {
     alias: '' as string,
   },
   /** Fecha de la última versión de los términos y de la privacidad. */
-  legalesActualizados: '5 de noviembre de 2026',
+  legalesActualizados: '14 de diciembre de 2026',
 } as const
 
 /** ¿Es una de las demos del producto (Roble, Malva)? */
@@ -84,7 +84,7 @@ export function esProvisorio(valor: string): boolean {
 }
 
 /** El mensaje con el que arranca la charla por WhatsApp desde la página. */
-export const MENSAJE_MUESTRA = `Hola! Quiero que me armen una muestra de ${PRODUCTO.nombre} para mi barbería.`
+export const MENSAJE_MUESTRA = `Hola! Quiero que me armen una muestra de ${PRODUCTO.nombre} para mi local.`
 
 /** El link al WhatsApp del producto, o null mientras no haya número cargado. */
 export function whatsappProducto(mensaje: string = MENSAJE_MUESTRA): string | null {

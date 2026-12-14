@@ -72,8 +72,9 @@ export default function Privacidad() {
             Mercado Pago. No guardamos datos de tarjetas: el pago se hace en Mercado Pago.
           </li>
           <li>
-            <strong>De cada local:</strong> nombre, dirección, horarios, servicios, precios, logo, fotos, sus datos de cobro
-            (alias de transferencia y la conexión con su cuenta de Mercado Pago) y las cuentas de su equipo.
+            <strong>De cada local:</strong> nombre, dirección, WhatsApp, horarios, servicios, precios, logo, fotos, sus datos
+            de cobro (alias de transferencia y la conexión con su cuenta de Mercado Pago), las cuentas de su equipo y los
+            pagos de su plan de Retoque (la fecha, el monto, el medio y hasta cuándo cubre cada uno).
           </li>
         </ul>
       </Seccion>

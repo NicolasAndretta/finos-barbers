@@ -1,10 +1,11 @@
 import type { MetadataRoute } from 'next'
 import { createServiceClient } from '@/lib/supabase'
 import { urlPublica } from '@/lib/sitio'
+import { RUBROS_DEL_PRODUCTO } from '@/lib/producto-rubros'
 
 /**
- * sitemap.xml: la página del producto, sus páginas legales y la página de cada
- * local ACTIVO (las muestras no van a Google). Se arma en cada pedido: un local
+ * sitemap.xml: la página del producto, la de cada rubro (/para/...), sus páginas
+ * legales y la página de cada local ACTIVO (las muestras no van a Google). Se arma en cada pedido: un local
  * que se activa aparece solo.
  *
  * La lista de locales activos se lee con la llave del servidor (la tabla de
@@ -17,6 +18,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const base = urlPublica() ?? ''
   const fijas: MetadataRoute.Sitemap = [
     { url: `${base}/`, changeFrequency: 'weekly', priority: 1 },
+    // La página del producto para cada rubro (14/12/2026).
+    ...RUBROS_DEL_PRODUCTO.map((r) => ({ url: `${base}/para/${r.ruta}`, changeFrequency: 'weekly' as const, priority: 0.9 })),
     ...['/terminos', '/privacidad', '/arrepentimiento', '/baja'].map((ruta) => ({ url: `${base}${ruta}`, changeFrequency: 'monthly' as const, priority: 0.3 })),
   ]
   try {

@@ -3,7 +3,7 @@ import { PRODUCTO } from '@/lib/producto'
 
 // La imagen que se ve al compartir el link de Retoque (WhatsApp, Instagram).
 // Solo para las páginas del producto: cada local se comparte con lo suyo.
-export const alt = `${PRODUCTO.nombre}: turnos online para barberías`
+export const alt = `${PRODUCTO.nombre}: turnos online para tu local`
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
@@ -30,7 +30,7 @@ export default function Imagen() {
           {PRODUCTO.nombre}
         </div>
         <div style={{ fontSize: 44, color: '#d4d4d8', marginTop: 28, lineHeight: 1.25, maxWidth: 900 }}>
-          La página de tu barbería, donde tus clientes reservan solos.
+          La página de tu local, donde tus clientes reservan solos.
         </div>
       </div>
     ),

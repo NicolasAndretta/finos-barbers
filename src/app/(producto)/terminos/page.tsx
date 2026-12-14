@@ -8,6 +8,11 @@
  * 954/2025 de la Subsecretaría de Defensa del Consumidor (los botones de
  * arrepentimiento y de baja, que reemplazó a las resoluciones 424/2020 y
  * 316/2018).
+ *
+ * 14/12/2026: el alta sola (/empezar) y cómo paga el local, tal cual lo decidido
+ * el 13/12 (30 días gratis sin tarjeta; transferencia o link de Mercado Pago;
+ * aviso a los 25 días; pausa a los 35 sin borrar nada; el precio se actualiza
+ * cada 6 meses como mucho, avisando con 30 días). Puntos 3, 4, 5 y 13.
  */
 
 import type { Metadata } from 'next'
@@ -16,7 +21,7 @@ import { A, DatosDelTitular, MailDeContacto, PaginaLegal, Seccion } from '@/comp
 
 export const metadata: Metadata = {
   title: 'Términos y condiciones',
-  description: `Las condiciones para usar ${PRODUCTO.nombre}, la plataforma de turnos online para barberías.`,
+  description: `Las condiciones para usar ${PRODUCTO.nombre}, la plataforma de turnos online para barberías, peluquerías y estética.`,
 }
 
 export default function Terminos() {
@@ -33,8 +38,8 @@ export default function Terminos() {
 
       <Seccion titulo={`2. Qué es ${n}`}>
         <p>
-          {n} es una plataforma para que barberías y otros locales que trabajan con turnos tengan su propia página, donde
-          sus clientes reservan. Según el plan, trae también señas, reseñas, reportes, tienda y caja.
+          {n} es una plataforma para que barberías, peluquerías, estudios de uñas y de pestañas, centros de estética y
+          otros locales que trabajan con turnos tengan su propia página, donde sus clientes reservan. Según el plan, trae también señas, reseñas, reportes, tienda y caja.
         </p>
         <p>Hay dos tipos de usuarios:</p>
         <ul>
@@ -47,27 +52,60 @@ export default function Terminos() {
         </p>
       </Seccion>
 
-      <Seccion titulo="3. La muestra gratis">
+      <Seccion titulo="3. Los 30 días gratis">
+        <p>Hay dos formas de empezar, y en las dos los primeros 30 días son gratis:</p>
         <ul>
-          <li>Antes de contratar, armamos una muestra con el nombre del local, sin costo y sin obligación de contratar.</li>
-          <li>Dura 30 días. Si no se activa, se archiva sola: deja de verse, y se puede volver a abrir.</li>
-          <li>En una muestra las reservas y las compras son de prueba: no se cobran ni se avisan por mail.</li>
+          <li>
+            <strong>Solo, desde <A href="/empezar">la página para empezar</A>:</strong> creás tu cuenta, cargás tu local y tu
+            página queda andando en el momento. Los 30 días cuentan desde ahí.
+          </li>
+          <li>
+            <strong>Con una muestra que te armamos nosotros,</strong> con el nombre de tu local, sin costo y sin obligación de
+            contratar. La muestra dura 30 días: si no se activa, se archiva sola (deja de verse, y se puede volver a abrir).
+            En una muestra las reservas y las compras son de prueba: no se cobran ni se avisan por mail. Cuando se activa,
+            empiezan los 30 días gratis.
+          </li>
+          <li>Para los 30 días gratis no pedimos tarjeta ni ningún dato de pago.</li>
+          <li>Si al terminar no seguís, no pagás nada: tu página se pausa como dice el punto 5.</li>
         </ul>
       </Seccion>
 
       <Seccion titulo="4. Planes y precios">
         <ul>
-          <li>Los planes y lo que trae cada uno están en <A href="/#planes">la página de {n}</A>.</li>
-          <li>El precio y la forma de pago se informan y se acuerdan antes de activar el local.</li>
+          <li>Los planes, lo que trae cada uno y su precio por mes están en <A href="/#planes">la página de {n}</A>.</li>
+          <li>El plan se elige al empezar. Se puede cambiar cuando se quiera, y bajar de plan no borra nada: lo que el plan nuevo no trae queda guardado, sin verse.</li>
           <li>
-            Si el precio cambia, avisamos con al menos 30 días de anticipación. Si no estás de acuerdo, podés dar de baja
-            el servicio antes de que rija el precio nuevo.
+            El precio se puede actualizar como mucho una vez cada 6 meses, y avisamos con al menos 30 días de anticipación.
+            Si no estás de acuerdo, podés dar de baja el servicio antes de que rija el precio nuevo.
           </li>
-          <li>Se puede cambiar de plan cuando se quiera. Bajar de plan no borra nada: lo que el plan nuevo no trae queda guardado, sin verse.</li>
         </ul>
       </Seccion>
 
-      <Seccion titulo="5. Lo que le toca al local">
+      <Seccion titulo="5. Cómo se paga">
+        <ul>
+          <li>Terminados los 30 días gratis, el plan se paga por mes.</li>
+          <li>
+            Se paga por transferencia a la cuenta del titular (punto 1), o con un link de Mercado Pago, si querés usar
+            tarjeta. Pagando el año, en una sola transferencia, pagás 10 meses y usás 12.
+          </li>
+          <li>
+            Te avisamos unos días antes de que venza: a los 25 días de la prueba gratis, y 5 días antes de que venza cada
+            período pagado.
+          </li>
+          <li>
+            Si a los 5 días de vencido no está pago (a los 35 días, si venía de la prueba gratis), la página del local se
+            pausa: el público ve un aviso y no puede reservar. <strong>No se borra nada:</strong> los turnos, los clientes, la
+            caja y la configuración quedan como estaban, y el local sigue entrando a su panel.
+          </li>
+          <li>Apenas registramos el pago, la página vuelve a andar. Los días que estuvo pausada no se cobran.</li>
+          <li>
+            Cada pago cubre desde el día siguiente al vencimiento anterior o, si la página estaba pausada, desde el día en
+            que se paga.
+          </li>
+        </ul>
+      </Seccion>
+
+      <Seccion titulo="6. Lo que le toca al local">
         <ul>
           <li>Que lo que carga sea cierto: servicios, precios, horarios, dirección y datos de cobro.</li>
           <li>Tener derecho a usar el logo, las fotos y los textos que sube.</li>
@@ -81,7 +119,7 @@ export default function Terminos() {
         </ul>
       </Seccion>
 
-      <Seccion titulo="6. Señas y cobros">
+      <Seccion titulo="7. Señas y cobros">
         <ul>
           <li>
             <strong>Con Mercado Pago</strong> (según el plan): el cliente paga en Mercado Pago y la plata va directo a la
@@ -99,7 +137,7 @@ export default function Terminos() {
         </ul>
       </Seccion>
 
-      <Seccion titulo="7. Para quien reserva un turno">
+      <Seccion titulo="8. Para quien reserva un turno">
         <ul>
           <li>Para reservar no hace falta una cuenta: alcanza con tu nombre, tu WhatsApp y tu mail. Si tenés cuenta, la podés usar.</li>
           <li>Al reservar, el local recibe tus datos para atenderte y gestionar tu turno.</li>
@@ -116,7 +154,7 @@ export default function Terminos() {
         </ul>
       </Seccion>
 
-      <Seccion titulo="8. Funcionamiento y responsabilidad">
+      <Seccion titulo="9. Funcionamiento y responsabilidad">
         <ul>
           <li>
             Trabajamos para que {n} ande siempre, pero puede haber cortes por mantenimiento o por fallas de los servicios
@@ -127,14 +165,14 @@ export default function Terminos() {
         </ul>
       </Seccion>
 
-      <Seccion titulo="9. Tus datos">
+      <Seccion titulo="10. Tus datos">
         <ul>
           <li>Cómo tratamos los datos personales está en la <A href="/privacidad">política de privacidad</A>.</li>
           <li>Los turnos y los clientes son del local: los descarga cuando quiera desde su panel.</li>
         </ul>
       </Seccion>
 
-      <Seccion titulo="10. Arrepentimiento">
+      <Seccion titulo="11. Arrepentimiento">
         <p>
           Si contrataste a distancia (por internet, por teléfono o fuera de un local comercial), tenés 10 días corridos
           desde que contrataste para arrepentirte, sin costo y sin dar explicaciones (Ley 24.240, art. 34, y Código Civil y
@@ -143,7 +181,7 @@ export default function Terminos() {
         </p>
       </Seccion>
 
-      <Seccion titulo="11. Baja">
+      <Seccion titulo="12. Baja">
         <ul>
           <li>
             Podés dar de baja el servicio cuando quieras, por el mismo medio por el que lo contrataste (Ley 24.240, art.
@@ -152,42 +190,47 @@ export default function Terminos() {
           </li>
           <li>Desde la baja no se cobran nuevos períodos.</li>
           <li>
-            La página del local se suspende: deja de verse y de tomar turnos. Antes de irte, descargá tus turnos y tus
-            clientes desde el panel. Pasados 90 días de la baja podemos borrar los datos del local, salvo lo que la ley nos
+            La página del local se pausa: deja de tomar turnos. Antes de irte, descargá tus turnos y tus clientes desde el
+            panel. Pasados 90 días de la baja podemos borrar los datos del local, salvo lo que la ley nos
             obligue a guardar.
           </li>
         </ul>
       </Seccion>
 
-      <Seccion titulo="12. Cuándo podemos suspender un local">
-        <p>
-          Si no se paga el plan, si se usa {n} para algo ilegal o engañoso, o si se pone en riesgo a otros usuarios.
-          Salvo urgencia, avisamos antes y damos un plazo para resolverlo.
-        </p>
+      <Seccion titulo="13. Cuándo podemos pausar un local">
+        <ul>
+          <li>Si no se paga el plan, como dice el punto 5.</li>
+          <li>
+            Si se usa {n} para algo ilegal o engañoso (por ejemplo, la página de un local que no existe o que usa el nombre
+            de otro), o si se pone en riesgo a otros usuarios: lo podemos pausar mientras lo revisamos. Salvo urgencia,
+            avisamos antes y damos un plazo para resolverlo.
+          </li>
+          <li>Pausar no borra nada: cuando se resuelve, la página vuelve como estaba.</li>
+        </ul>
       </Seccion>
 
-      <Seccion titulo="13. La marca y el sistema">
+      <Seccion titulo="14. La marca y el sistema">
         <p>
           El sistema y la marca {n} son del titular. El local conserva su marca, su logo, sus fotos y sus textos, y nos
           permite mostrarlos en su página mientras use el servicio.
         </p>
       </Seccion>
 
-      <Seccion titulo="14. Cambios en estos términos">
+      <Seccion titulo="15. Cambios en estos términos">
         <p>
           Si cambiamos algo importante, avisamos a los locales por mail o desde su panel con al menos 30 días de
           anticipación. La fecha de la última versión está arriba de todo.
         </p>
       </Seccion>
 
-      <Seccion titulo="15. Ley aplicable y reclamos">
+      <Seccion titulo="16. Ley aplicable y reclamos">
         <p>
           Rigen las leyes de la República Argentina. Si sos consumidor, podés reclamar ante la autoridad de defensa del
           consumidor y ante los tribunales de tu domicilio.
         </p>
       </Seccion>
 
-      <Seccion titulo="16. Contacto">
+      <Seccion titulo="17. Contacto">
         <p>
           Por cualquier consulta o reclamo: <MailDeContacto />.
         </p>
