@@ -2052,3 +2052,56 @@ dominio; esto anda hoy y sin costo. Rama `retoque/recordatorios` (sale de
   verde**. Capturas de las dos ramas juntas (6 anchos, Chromium y WebKit): 64, ninguna con algo que
   se salga ni tapado.
 
+### Retoque: el alta sola del local, hecho en desarrollo (14/12/2026, de noche)
+
+Lo que faltaba para que un local llegue por Google y quede andando sin el equipo, y lo decidido el
+13/12 sobre cómo paga. Rama `retoque/alta-sola` (sale de `main`), sin push. Pase:
+[`PASE-ALTA-SOLA.md`](./PASE-ALTA-SOLA.md).
+
+- **Migración 0028:**
+  - Los nombres reservados: las páginas nuevas, los que se confunden con la marca y los genéricos.
+    Se frena si un local ya usa uno.
+  - `locales.origen` ('equipo' o 'alta').
+  - `revisar_direccion` y `alta_de_local`, solo del servidor. `alta_de_local` revisa otra vez el
+    mail confirmado, un local por cuenta y 20 altas por día. Crea el local activo, sin seña y con
+    30 días gratis, con la plantilla del rubro, el horario de base y el dueño como primer
+    profesional.
+  - La pausa: `pausa_motivo` ('pago' o 'revision') y `pausar_local`, solo el admin.
+  - Los pagos: `pagado_hasta`, la tabla `pagos_de_locales` (nadie desde afuera) y
+    `registrar_pago_local`. Si el local estaba pausado por el pago, vuelve.
+  - `cobro_del_local`, y `resumen_de_locales` con todo eso.
+- **Migración 0029:** borra `planes.precio_usd`.
+- **El alta:** `/empezar` (la cuenta), `/empezar/local` y `/empezar/listo`.
+  - En producción, con el mail confirmado. El alta y el local viajan en `user_metadata`, y
+    `/auth/callback` sigue de ahí. La plantilla de Supabase no cambia.
+  - Frenos: campo trampa y tope por conexión.
+  - Un mail a `AVISOS_MAIL` por cada alta.
+  - `/plataforma/nuevo` sigue igual.
+- **El cobro:**
+  - `src/lib/cobro.ts`, con las etapas: prueba, avisar (a los 25 días), vencido y pausar (a los 35).
+  - El aviso en el panel del dueño.
+  - En `/plataforma`, la lista de a quién avisar y a quién pausar.
+  - En la ficha: pausar, reactivar, anotar un pago, el historial y "Avisarle por WhatsApp" con el
+    mensaje armado. El alias sale de `ALIAS_COBRO_PLANES`.
+  - Nada se pausa ni se avisa solo.
+- **La página del producto para los 5 rubros:** `/para/<rubro>`, cada una con su título, sus
+  problemas, su demo y su imagen para compartir. Están en el sitemap. La demo nueva es Malva
+  (`supabase/demos/malva.sql`).
+- **Los términos:** el punto 5 nuevo, "Cómo se paga". La privacidad suma los pagos del plan.
+- **Del pase anterior:**
+  - 5: volver al local al confirmar la cuenta.
+  - 6: los errores del login en castellano.
+  - 7: la imagen para compartir de cada local, más canonical, og:url y `metadataBase`.
+  - 10: cómo paga el local.
+  - 13: `precio_usd`.
+- **Pruebas:**
+  - `probar-alta.mjs`, nueva y en `npm run probar`. Recorre de `/para/unas` al local andando, la
+    confirmación por mail como en producción, los frenos, la pausa y el pago. También las
+    pantallas del alta de 320 a 1920, en Chromium y WebKit.
+  - `probar-matriz` suma `pagos_de_locales` y las funciones nuevas.
+  - De paso: `probar-recordatorio-mail` no vaciaba el Resend de mentira (el reset iba por GET).
+- **Resultado:** tipos, lint (0 errores) y build en verde. `npm run probar`: **22 pruebas, 1152 controles, todo
+  en verde**. Capturas de las 15 pantallas tocadas y de las 3 del alta (6 anchos, Chromium y
+  WebKit): 216 cargas, ninguna con algo que se salga. Un arreglo que salió de mirarlas: la dirección
+  del local pausado tenía poco contraste.
+

@@ -57,6 +57,10 @@ sale en pantalla.
 
 ## Lo que falta, en orden
 
+> **14/12/2026:** los puntos 5, 6, 7, 10 y 13 quedaron hechos en la rama `retoque/alta-sola`, junto
+> con el alta sola del local y las páginas por rubro. Esperan el OK de Nico (migraciones y merge):
+> [`PASE-ALTA-SOLA.md`](./PASE-ALTA-SOLA.md).
+
 1. **El recordatorio por mail.** Al escribir este pase seguía **APAGADO**. Revisar con
    `node scripts/reloj.mjs --env .env.produccion.local`. Si dice APAGADO, Nico corre en el editor
    SQL de Supabase:
@@ -70,7 +74,7 @@ sale en pantalla.
 3. **UptimeRobot:** un monitor a `https://retoque.com.ar/api/health`, cada 5 minutos. Si había uno
    a la dirección vieja, se cambia. Además evita que Supabase pause la base por falta de uso.
 4. **Search Console:** agregar el dominio y mandar el sitemap.
-5. **El botón "volver al local" al confirmar una cuenta.**
+5. ✅ *(rama `retoque/alta-sola`)* **El botón "volver al local" al confirmar una cuenta.**
    - El problema: el registro manda `?local=` en `emailRedirectTo`, pero la plantilla nueva arma el
      link con `{{ .SiteURL }}`, así que el `local` se pierde.
    - El arreglo: sumar `local` a `options.data` del `signUp` en
@@ -78,11 +82,11 @@ sale en pantalla.
    - En la plantilla *Confirm signup*, agregar `{{ if .Data.local }}&local={{ .Data.local }}{{ end }}`
      al final del link.
    - Probarlo en local, con Inbucket.
-6. **Los errores de login en inglés.** [`login/actions.ts`](../src/app/(auth)/login/actions.ts)
+6. ✅ *(rama `retoque/alta-sola`)* **Los errores de login en inglés.** [`login/actions.ts`](../src/app/(auth)/login/actions.ts)
    devuelve el `error.message` de Supabase, por ejemplo "Invalid login credentials". El registro
    hace lo mismo, por ejemplo "User already registered". Hay que traducir los conocidos:
    credenciales, mail sin confirmar, cuenta ya registrada y demasiados intentos.
-7. **La imagen de las muestras para WhatsApp.**
+7. ✅ *(rama `retoque/alta-sola`)* **La imagen de las muestras para WhatsApp.**
    [`[local]/layout.tsx`](../src/app/[local]/layout.tsx) no define `openGraph`. Hoy el link de una
    muestra se ve con el nombre y la descripción, sin imagen. La solución es un `opengraph-image`
    por local, con el nombre y el color o el logo del local. De paso, sumar `og:url` y `canonical`,
@@ -94,13 +98,13 @@ sale en pantalla.
    - una reserva sin cuenta: tiene que llegar el mail con el link del turno;
    - crear una cuenta: tiene que llegar la confirmación con la plantilla nueva;
    - "Conectar Mercado Pago": tiene que volver bien al panel con la Redirect URI nueva.
-10. **Cómo paga el local después de los 30 días gratis.** Se diseña con Nico: no hay nada armado,
+10. ✅ *(rama `retoque/alta-sola`)* **Cómo paga el local después de los 30 días gratis.** Se diseña con Nico: no hay nada armado,
     salvo la fecha "gratis hasta" en `/plataforma`. **No resolverlo sin él.**
 11. **`PRODUCTO.titular.mail` a `hola@retoque.com.ar`**, si se arma el reenvío de esa casilla, en
     [`src/lib/producto.ts`](../src/lib/producto.ts). Hoy es la casilla de andmar. También es el
     *reply-to* de los mails cuando el local no cargó el suyo.
 12. **Si cambia el titular** del producto, actualizar los términos y `producto.ts`.
-13. **Borrar `planes.precio_usd`.** La 0026 la dejó, y el código ya no la lee: `grep -rn precio_usd
+13. ✅ *(rama `retoque/alta-sola`, migración 0029)* **Borrar `planes.precio_usd`.** La 0026 la dejó, y el código ya no la lee: `grep -rn precio_usd
     src` no da nada. Va en una migración chica.
 14. **El WhatsApp automático (Cloud API de Meta).** Espera el chip de Retoque.
 
