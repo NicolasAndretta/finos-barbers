@@ -4,10 +4,16 @@ import type { Producto } from '@/types'
 import { notFound } from 'next/navigation'
 import { getLocal } from '@/lib/local'
 import { modoDeCobro } from '@/lib/cobros'
+import { metadataDelLocal } from '@/lib/local-metadata'
 
 export async function generateMetadata({ params }: { params: Promise<{ local: string }> }) {
   const local = await getLocal((await params).local)
-  return { title: `Tienda | ${local?.nombre ?? ''}` }
+  if (!local) return {}
+  return metadataDelLocal(local, {
+    ruta: '/tienda',
+    titulo: `Tienda | ${local.nombre}`,
+    descripcion: `Los productos de ${local.nombre}.`,
+  })
 }
 
 // La tienda de ESTE local: sus productos. Si el local no cobra online, es un

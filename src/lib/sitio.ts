@@ -24,3 +24,16 @@ export function urlPublica(): string | null {
   if (url) return url.replace(/\/+$/, '')
   return process.env.NODE_ENV === 'production' ? null : 'http://localhost:3000'
 }
+
+/**
+ * La misma dirección como URL, para `metadataBase` (app/layout.tsx): con ella, los links de
+ * canonical, og:url y las imágenes para compartir salen completos (https://retoque.com.ar/...).
+ */
+export function baseDelSitio(): URL | undefined {
+  try {
+    const url = urlPublica()
+    return url ? new URL(url) : undefined
+  } catch {
+    return undefined
+  }
+}

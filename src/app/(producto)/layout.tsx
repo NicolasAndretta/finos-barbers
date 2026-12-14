@@ -17,23 +17,11 @@ import { Logo } from '@/components/ui/Logo'
 import { PRODUCTO, whatsappProducto } from '@/lib/producto'
 import { rutaLocal } from '@/lib/local-datos'
 import { LINKS_LEGALES } from '@/components/producto/Legal'
-import { urlPublica } from '@/lib/sitio'
 import { DEMOS, GENERAL, RUBROS_DEL_PRODUCTO } from '@/lib/producto-rubros'
 
 const DESCRIPCION = GENERAL.descripcion
 
-/** La dirección pública del sitio, para que Open Graph lleve links completos. */
-function base(): URL | undefined {
-  try {
-    const url = urlPublica()
-    return url ? new URL(url) : undefined
-  } catch {
-    return undefined
-  }
-}
-
 export const metadata: Metadata = {
-  metadataBase: base(),
   title: {
     default: `${PRODUCTO.nombre}: ${GENERAL.titulo.charAt(0).toLowerCase()}${GENERAL.titulo.slice(1)}`,
     template: `%s | ${PRODUCTO.nombre}`,

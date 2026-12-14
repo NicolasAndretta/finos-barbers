@@ -154,7 +154,7 @@ try {
   const tocar = [
     await pedir('PATCH', '/rest/v1/planes?codigo=eq.basico', { cuerpo: { max_profesionales: 99 } }),
     await pedir('PATCH', '/rest/v1/planes?codigo=eq.basico', { token: jefe.token, cuerpo: { max_profesionales: 99 } }),
-    await pedir('POST', '/rest/v1/planes', { token: jefe.token, cuerpo: { codigo: 'gratis', nombre: 'Gratis', orden: 0, precio_usd: 0, cuentas_profesionales: true, senas: true, resenas: true, reportes: true, tienda: true, finanzas: true, exportar: true } }),
+    await pedir('POST', '/rest/v1/planes', { token: jefe.token, cuerpo: { codigo: 'gratis', nombre: 'Gratis', orden: 0, precio_ars: 0, cuentas_profesionales: true, senas: true, resenas: true, reportes: true, tienda: true, finanzas: true, exportar: true } }),
   ]
   anotar(tocar.every((r) => !(r.ok && r.datos?.length)) && (await uno(`select max_profesionales from public.planes where codigo = 'basico'`)).max_profesionales === 2,
     'nadie la cambia desde afuera, ni el admin')

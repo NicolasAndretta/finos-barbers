@@ -19,7 +19,8 @@
  *      la cuenta a nadie). Una cuenta del equipo no puede ser dueña.
  *   6. Activar: se borra lo de prueba, se va el cartel, se indexa, y la
  *      comercial deja de ver lo privado y de manejar los dueños.
- *   7. Suspender y reactivar: solo el admin. El dueño sigue entrando a su panel.
+ *   7. Pausar (por el pago o para revisarlo) y reactivar: solo el admin. La página pública avisa
+ *      sin contar por qué; el dueño sigue entrando a su panel, con el aviso de la pausa.
  *   8. Archivar y revivir una muestra.
  *   9. Por afuera de la pantalla: quien no es del equipo no entra ni puede usar
  *      las funciones de la plataforma.
@@ -327,25 +328,31 @@ try {
   await pc.goto(`${APP}/${SLUG}/admin/dashboard`, { waitUntil: 'networkidle' })
   anotar((await pc.getByRole('link', { name: 'Turnos', exact: true }).count()) === 0, 'y en el panel del local ya no ve los turnos (lo privado de un local activo)')
 
-  // ─── 7. Suspender y reactivar: solo el admin ──────────────────────────────
-  titulo('7. Suspender y reactivar: solo el admin')
-  anotar((await texto(pf)).includes('Suspender: lo hace solo el admin'), 'a la comercial no le ofrece suspender')
+  // ─── 7. Pausar y reactivar: solo el admin (0028) ──────────────────────────
+  titulo('7. Pausar y reactivar: solo el admin')
+  anotar((await texto(pf)).includes('Pausar por falta de pago: lo hace solo el admin') && (await pf.getByRole('button', { name: /^Pausar/ }).count()) === 0,
+    'a la comercial no le ofrece pausar')
   const pa = await nuevaPagina('compu')
   await entrar(pa, jefe)
   await pa.goto(`${APP}/plataforma/${SLUG}`, { waitUntil: 'networkidle' })
   anotar((await texto(pa)).includes(MAIL_DUENO), 'el admin sí ve los dueños de un local activo')
-  await pa.getByRole('button', { name: 'Suspender' }).click()
-  await pa.getByRole('button', { name: 'Sí, suspender' }).click()
+  await pa.getByRole('button', { name: 'Pausar por falta de pago' }).click()
+  await pa.getByRole('button', { name: 'Sí, pausar' }).click()
   await pa.waitForFunction(() => document.body.innerText.includes('Reactivar'), null, { timeout: 30_000 })
-  anotar((await localPorSlug(SLUG)).estado === 'suspendido', 'el admin lo suspende')
+  const pausado = await localPorSlug(SLUG)
+  anotar(pausado.estado === 'suspendido' && pausado.pausa_motivo === 'pago' && pausado.pausado_en, 'el admin lo pausa por el pago (queda el motivo y la fecha)', JSON.stringify({ estado: pausado.estado, motivo: pausado.pausa_motivo }))
   await pv.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
-  anotar((await texto(pv)).includes('no está tomando reservas'), 'la página avisa que no toma reservas')
+  anotar((await texto(pv)).includes('no está tomando turnos') && !/pago|pausad/i.test(await texto(pv)), 'la página avisa que no toma turnos, sin contar por qué')
   await pd.goto(`${APP}/${SLUG}/admin/dashboard`, { waitUntil: 'networkidle' })
-  anotar(pd.url().includes(`/${SLUG}/admin/dashboard`) && !(await texto(pd)).includes('no está tomando reservas'), 'el dueño sigue entrando a su panel')
+  anotar(pd.url().includes(`/${SLUG}/admin/dashboard`) && !(await texto(pd)).includes('no está tomando turnos'), 'el dueño sigue entrando a su panel')
+  anotar((await texto(pd)).includes('Tu página está pausada'), 'y ahí ve que su página está pausada')
   await pa.getByRole('button', { name: 'Reactivar' }).click()
   await pa.getByRole('button', { name: 'Sí, reactivar' }).click()
-  await pa.waitForFunction(() => document.body.innerText.includes('Suspender'), null, { timeout: 30_000 })
-  anotar((await localPorSlug(SLUG)).estado === 'activo', 'y lo reactiva')
+  await pa.waitForFunction(() => document.body.innerText.includes('Pausar por falta de pago'), null, { timeout: 30_000 })
+  const reactivado = await localPorSlug(SLUG)
+  anotar(reactivado.estado === 'activo' && reactivado.pausa_motivo === null && reactivado.pausado_en === null, 'y lo reactiva (sin motivo ni fecha de pausa)')
+  await pv.goto(`${APP}/${SLUG}`, { waitUntil: 'networkidle' })
+  anotar(!(await texto(pv)).includes('no está tomando turnos'), 'la página vuelve tal cual')
 
   // ─── 8. Archivar y revivir una muestra ────────────────────────────────────
   titulo('8. Archivar y revivir una muestra')

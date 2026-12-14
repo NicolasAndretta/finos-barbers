@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Montserrat, Bevan } from "next/font/google";
 import { PRODUCTO } from "@/lib/producto";
+import { baseDelSitio } from "@/lib/sitio";
 import "./globals.css";
 
 // Tipografía secundaria de marca: Montserrat.
@@ -30,6 +31,8 @@ export const viewport: Viewport = {
 // ejemplo). Cada local pisa título, descripción y app instalable con los
 // suyos (app/[local]/layout.tsx).
 export const metadata: Metadata = {
+  // Para que canonical, og:url y las imágenes para compartir salgan con la dirección completa.
+  metadataBase: baseDelSitio(),
   title: PRODUCTO.nombre,
   description: "Reservá tu turno online.",
   appleWebApp: {

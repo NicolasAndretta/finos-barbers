@@ -6,14 +6,19 @@
  * una transacción que se deshace).
  *
  * Qué prueba:
- *   1. "/" es la página del producto (ya no lleva a Roble), con su título y su
- *      imagen para compartir; Roble sigue igual, y los links viejos de la demo
- *      (/reservar, /tienda) siguen yendo a Roble.
+ *   1. "/" es la página del producto (ya no lleva a Roble), con su título, su
+ *      imagen para compartir y su dirección canónica; Roble tiene la suya (con
+ *      su nombre, 14/12), y los links viejos de la demo (/reservar, /tienda)
+ *      siguen yendo a Roble.
  *   2. Los planes que muestra son los de la tabla `planes`: los mismos, en el
  *      mismo orden, con su precio (si PRODUCTO.mostrarPrecios) y su límite de
  *      profesionales.
- *   3. Sin WhatsApp cargado no hay botón de WhatsApp y el llamado es "Mirá la
- *      demo" (con WhatsApp, "Pedí tu muestra").
+ *   3. El llamado principal es "Empezá gratis" (14/12): lleva al alta sola, con
+ *      el rubro y el plan elegidos. Con WhatsApp cargado, además se ofrece que
+ *      se la armemos.
+ *   3b. Una página por rubro (/para/...): su h1 con la frase que se busca, su
+ *      canonical, su imagen para compartir, en el sitemap, y "no existe" para
+ *      cualquier otro rubro.
  *   4. Términos, privacidad y los botones de arrepentimiento y de baja: se ven,
  *      se llega desde el pie de la página, desde el login y desde el registro, y
  *      los botones dan un código sin registrarse. Los datos provisorios del
@@ -96,14 +101,29 @@ try {
   const og = await p.locator('meta[property="og:image"]').getAttribute('content').catch(() => null)
   const ogImagen = og ? await fetch(og.replace(/^https?:\/\/[^/]+/, APP)) : null
   anotar(!!ogImagen && ogImagen.ok && ogImagen.headers.get('content-type') === 'image/png', 'tiene su imagen para compartir (Open Graph)', og ?? 'sin og:image')
-  anotar((await p.getByText('Te armamos una muestra con el nombre de tu barbería', { exact: false }).count()) > 0, 'el gancho de la muestra gratis está a la vista')
-  const demo = p.locator('main a[href="/roble"]')
-  anotar((await demo.count()) > 0, 'hay links a la demo en vivo (/roble)')
+  const canonical = await p.locator('link[rel="canonical"]').getAttribute('href').catch(() => null)
+  const ogUrl = await p.locator('meta[property="og:url"]').getAttribute('content').catch(() => null)
+  anotar(/^https?:\/\/[^/]+\/?$/.test(canonical ?? '') && canonical === ogUrl, 'su dirección canónica y su og:url son la principal', `${canonical} · ${ogUrl}`)
+  anotar((await p.locator('meta[property="og:site_name"]').getAttribute('content').catch(() => null)) === NOMBRE, `la tarjeta para compartir dice ${NOMBRE}`)
+  anotar((await p.getByText('30 días gratis, sin tarjeta', { exact: false }).count()) > 0, 'los 30 días gratis, sin tarjeta, a la vista')
+  anotar((await p.locator('main a[href="/roble"]').count()) > 0 && (await p.locator('main a[href="/malva"]').count()) > 0,
+    'hay links a las dos demos en vivo (/roble y /malva)')
 
   const roble = await nuevaPagina(390)
   await roble.goto(`${APP}/roble`, { waitUntil: 'networkidle' })
-  anotar((await roble.title()).includes('Roble') && (await roble.locator('meta[property="og:image"]').count()) === 0,
-    'Roble sigue igual, sin la imagen del producto')
+  const ogRoble = await roble.locator('meta[property="og:image"]').getAttribute('content').catch(() => null)
+  const imagenRoble = ogRoble ? await fetch(ogRoble.replace(/^https?:\/\/[^/]+/, APP)) : null
+  anotar((await roble.title()).includes('Roble') && /\/roble\/opengraph-image/.test(ogRoble ?? '') && imagenRoble?.ok && imagenRoble.headers.get('content-type') === 'image/png',
+    'Roble tiene su propia imagen para compartir, no la del producto', ogRoble ?? 'sin og:image')
+  const canonicalRoble = await roble.locator('link[rel="canonical"]').getAttribute('href').catch(() => null)
+  anotar(/\/roble$/.test(canonicalRoble ?? '') && (await roble.locator('meta[property="og:url"]').getAttribute('content')) === canonicalRoble,
+    'y su canonical y su og:url son su página', canonicalRoble ?? 'sin canonical')
+  const reservar = await nuevaPagina(390)
+  await reservar.goto(`${APP}/roble/reservar`, { waitUntil: 'networkidle' })
+  const canonicalReservar = await reservar.locator('link[rel="canonical"]').getAttribute('href').catch(() => null)
+  anotar(/\/roble\/reservar$/.test(canonicalReservar ?? '') && /\/roble\/opengraph-image/.test(await reservar.locator('meta[property="og:image"]').getAttribute('content').catch(() => '') ?? ''),
+    '/roble/reservar tiene su canonical y la imagen de Roble', canonicalReservar ?? 'sin canonical')
+  await reservar.context().close()
   // El rebrief (08/12, opción C): Retoque en blanco y negro; Roble, en madera y con Bevan.
   const marcaDe = (pg) => pg.evaluate(() => {
     const c = document.querySelector('.marca-retoque')
@@ -149,17 +169,54 @@ try {
   anotar(!textos.some((t) => /\b1 profesionales/.test(t)), 'sin "1 profesionales"')
   const conItems = await tarjetas.evaluateAll((cs) => cs.map((c) => c.querySelectorAll('li').length))
   anotar(conItems.every((n) => n > 0), 'ninguna tarjeta vacía: cada una dice qué trae o qué suma', conItems.join(' '))
-  anotar((await p.locator('#planes').getByText('la probás 30 días gratis', { exact: false }).count()) > 0,
-    'la muestra de 30 días gratis, con o sin precios')
+  anotar((await p.locator('#planes').getByText('Los primeros 30 días son gratis', { exact: false }).count()) > 0,
+    'los 30 días gratis, con o sin precios')
+  const planesDeLaTabla = await q('select codigo from public.planes order by orden')
+  const linksDePlanes = await tarjetas.locator('a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))
+  anotar(JSON.stringify(linksDePlanes) === JSON.stringify(planesDeLaTabla.map((x) => `/empezar?plan=${x.codigo}`)),
+    'cada plan lleva al alta con ese plan elegido', linksDePlanes.join(' '))
 
-  // ─── 3. El llamado según el WhatsApp ────────────────────────────────────
-  titulo('3. El llamado principal, según haya WhatsApp del producto')
+  // ─── 3. El llamado: "Empezá gratis" ─────────────────────────────────────
+  titulo('3. El llamado principal es "Empezá gratis" (el alta sola)')
+  anotar((await p.locator('header a', { hasText: 'Empezá gratis' }).getAttribute('href')) === '/empezar', 'el de arriba lleva a /empezar')
+  anotar((await p.locator('main a', { hasText: 'Empezá gratis' }).evaluateAll((as) => as.every((a) => a.getAttribute('href') === '/empezar'))) &&
+    (await p.locator('main a', { hasText: 'Empezá gratis' }).count()) >= 2, 'y los de la página también')
+  anotar((await p.locator('main a', { hasText: 'Mirá la demo' }).first().getAttribute('href')) === '/roble', '"Mirá la demo" lleva a Roble')
   const wa = await p.locator('a[href^="https://wa.me/"]').count()
   if (HAY_WHATSAPP) {
-    anotar(wa > 0 && (await p.getByRole('link', { name: 'Pedí tu muestra' }).count()) > 0, 'con WhatsApp: "Pedí tu muestra" lleva al WhatsApp')
+    anotar(wa > 0 && (await p.getByText('¿Preferís que te la armemos nosotros?', { exact: false }).count()) > 0, 'con WhatsApp: se ofrece armarla, por WhatsApp')
+    const mensaje = decodeURIComponent((await p.locator('main a[href^="https://wa.me/"]').first().getAttribute('href')) ?? '')
+    anotar(mensaje.includes('para mi local'), 'y el mensaje lo escribe quien manda ("para mi local")', mensaje)
   } else {
     anotar(wa === 0, 'sin WhatsApp cargado: no hay ningún botón de WhatsApp')
-    anotar((await p.locator('header a', { hasText: 'Mirá la demo' }).getAttribute('href')) === '/roble', 'y el llamado de arriba es "Mirá la demo"')
+  }
+
+  // ─── 3b. Las páginas de cada rubro ──────────────────────────────────────
+  titulo('3b. Una página por rubro, para Google (/para/...)')
+  const RUBROS = { barberias: ['Turnos online para barberías', 'barberia', '/roble'], peluquerias: ['Turnos online para peluquerías', 'peluqueria', '/roble'],
+    unas: ['Turnos online para uñas', 'unas', '/malva'], 'pestanas-y-cejas': ['Turnos online para pestañas y cejas', 'pestanas', '/malva'],
+    estetica: ['Turnos online para estética', 'estetica', '/malva'] }
+  const sitemap = await (await fetch(`${APP}/sitemap.xml`)).text()
+  for (const [ruta, [h1, rubro, demoPrimera]] of Object.entries(RUBROS)) {
+    const pr = await nuevaPagina(390)
+    const rr = await pr.goto(`${APP}/para/${ruta}`, { waitUntil: 'networkidle' })
+    const canon = await pr.locator('link[rel="canonical"]').getAttribute('href').catch(() => null)
+    const ogr = await pr.locator('meta[property="og:image"]').getAttribute('content').catch(() => null)
+    const img = ogr ? await fetch(ogr.replace(/^https?:\/\/[^/]+/, APP)) : null
+    anotar(rr.status() === 200 && (await pr.locator('h1').innerText()).trim() === h1, `/para/${ruta}: su h1 es "${h1}"`, await pr.locator('h1').innerText().catch(() => ''))
+    anotar(canon?.endsWith(`/para/${ruta}`) && (await pr.locator('meta[property="og:url"]').getAttribute('content')) === canon && img?.ok && img.headers.get('content-type') === 'image/png',
+      `/para/${ruta}: su canonical, su og:url y su imagen`, `${canon} · ${ogr}`)
+    anotar((await pr.locator('main a', { hasText: 'Empezá gratis' }).first().getAttribute('href')) === `/empezar?rubro=${rubro}`
+      && (await pr.locator('main a', { hasText: 'Mirá la demo' }).first().getAttribute('href')) === demoPrimera,
+      `/para/${ruta}: el alta ya sabe el rubro, y la demo es la de su rubro (${demoPrimera})`)
+    anotar(sitemap.includes(`/para/${ruta}</loc>`), `/para/${ruta}: está en el sitemap`)
+    anotar(await sinScrollDeCostado(pr), `/para/${ruta}: en el celu, sin scroll de costado`)
+    await pr.context().close()
+  }
+  const noExiste = await fetch(`${APP}/para/kioscos`)
+  anotar(noExiste.status === 404, 'cualquier otro rubro es "no existe"', String(noExiste.status))
+  for (const ruta of Object.keys(RUBROS)) {
+    anotar((await p.locator(`footer a[href="/para/${ruta}"]`).count()) > 0, `el pie lleva a /para/${ruta}`)
   }
   await p.screenshot({ path: resolve(CAPTURAS, 'producto-celu.png'), fullPage: true })
 
@@ -223,8 +280,8 @@ try {
   }
 
   // ─── 5. La base: los nombres de las páginas nuevas, reservados ──────────
-  titulo('5. La base no deja crear un local con esos nombres (0018 y 0019)')
-  for (const slug of ['terminos', 'privacidad', 'arrepentimiento', 'baja', 'solicitudes', 'diag-ip', 'nuevo']) {
+  titulo('5. La base no deja crear un local con esos nombres (0018, 0019 y 0028)')
+  for (const slug of ['terminos', 'privacidad', 'arrepentimiento', 'baja', 'solicitudes', 'diag-ip', 'nuevo', 'empezar', 'para', 'retoque', 'demo', 'opengraph-image']) {
     await q('begin')
     let frenado = false
     try { await q(`insert into public.locales (slug, nombre) values ($1, 'Prueba')`, [slug]) } catch (e) { frenado = e.constraint === 'locales_slug_no_reservado' }
@@ -238,6 +295,8 @@ try {
     const pt = await nuevaPagina(ancho)
     await pt.goto(`${APP}/`, { waitUntil: 'networkidle' })
     anotar(await sinScrollDeCostado(pt), `a ${ancho} px`)
+    const rotas = await pt.evaluate(() => [...document.images].filter((i) => i.complete && i.naturalWidth === 0).map((i) => i.getAttribute('src')))
+    if (ancho === 390) anotar(rotas.length === 0, 'ninguna imagen rota (las de las demos)', rotas.join(', '))
     if (ancho === 1280) await pt.screenshot({ path: resolve(CAPTURAS, 'producto-compu.png'), fullPage: true })
     await pt.context().close()
   }

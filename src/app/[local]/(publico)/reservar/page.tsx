@@ -5,6 +5,18 @@ import { getLocal } from '@/lib/local'
 import { getServicios, getBarberos } from '@/app/actions/reservas'
 import { ReservaForm } from '@/components/client/ReservaForm'
 import { modoDeCobro } from '@/lib/cobros'
+import { metadataDelLocal } from '@/lib/local-metadata'
+
+// Su propia dirección canónica y su tarjeta para compartir (el link de "reservá acá").
+export async function generateMetadata({ params }: { params: Promise<{ local: string }> }) {
+  const local = await getLocal((await params).local)
+  if (!local) return {}
+  return metadataDelLocal(local, {
+    ruta: '/reservar',
+    titulo: `Reservá tu turno | ${local.nombre}`,
+    descripcion: `Reservá tu turno en ${local.nombre} en un minuto, sin crear una cuenta.`,
+  })
+}
 
 // Reservar un turno en ESTE local, con cuenta o sin ella (Fase 7b): sus
 // servicios, su equipo, y cómo cobra la seña (con Mercado Pago, de muestra en

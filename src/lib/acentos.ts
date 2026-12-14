@@ -53,3 +53,17 @@ export function cssDelAcento(acento: Acento): string | null {
   const tonos = ACENTOS[acento].tonos
   return `:root{${ESCALA.map((t, i) => `--color-amber-${t}:${tonos[i]}`).join(';')}}`
 }
+
+/**
+ * El tono 400 de cada acento en hex, para los dibujos de next/og (la imagen al
+ * compartir un local): satori no entiende oklch. Son los mismos tonos de la
+ * paleta, pasados a sRGB.
+ */
+export const HEX_DEL_ACENTO: Record<Acento, string> = {
+  madera: '#c79c64',
+  dorado: '#fbbf24',
+  verde: '#34d399',
+  azul: '#38bdf8',
+  rojo: '#fb7185',
+  violeta: '#a78bfa',
+}

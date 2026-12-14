@@ -22,16 +22,17 @@ import { PwaInstallPrompt } from '@/components/ui/PwaInstallPrompt'
 import { CartelMuestra } from '@/components/local/CartelMuestra'
 import { PRODUCTO } from '@/lib/producto'
 import { cssDelAcento } from '@/lib/acentos'
+import { metadataDelLocal } from '@/lib/local-metadata'
 
 type Props = { children: React.ReactNode; params: Promise<{ local: string }> }
 
 export async function generateMetadata({ params }: { params: Promise<{ local: string }> }): Promise<Metadata> {
   const local = await getLocal((await params).local)
   if (!local) return { title: PRODUCTO.nombre }
-  const lugar = local.ciudad ? ` en ${local.ciudad}` : ''
   return {
-    title: `${local.nombre} | ${local.palabras.negocio}${lugar}`,
-    description: local.descripcion || `Reservá tu turno online en ${local.nombre}.`,
+    // Título, descripción, canonical y la tarjeta para compartir (con la imagen de
+    // ./opengraph-image.tsx). Las páginas de adentro que se comparten arman la suya.
+    ...metadataDelLocal(local),
     appleWebApp: { capable: true, title: local.nombre, statusBarStyle: 'black-translucent' },
     // La app instalable de ESTE local (app/[local]/manifest.webmanifest).
     manifest: `/${local.slug}/manifest.webmanifest`,

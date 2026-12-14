@@ -41,6 +41,7 @@ const CON_LOCAL = [
   'turnos', 'pedidos', 'items_pedido', 'transacciones', 'mp_conexion',
   'membresias', // Fase 2: qué es cada persona en cada local
   'horarios', 'ausencias', // Fase 3b: horarios reales de cada local
+  'pagos_de_locales', // 0028: lo que pagó cada local por su plan (sin políticas: lo lee el admin por funciones)
 ]
 
 /** Tablas de la plataforma, que no pertenecen a un local (y por qué). */
