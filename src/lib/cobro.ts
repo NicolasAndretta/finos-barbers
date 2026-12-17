@@ -73,6 +73,34 @@ export function cobroDe(d: DatosDeCobro): Cobro {
   return { etapa: 'pausar', vence, dias, pago }
 }
 
+/**
+ * Los apartados del mail diario de cobros (0030), en el orden en que salen: lo más urgente
+ * arriba. Salen de la misma etapa que muestra la plataforma (cobroDe); acá solo se decide qué
+ * toca HOY, para que el mail no repita lo mismo todos los días:
+ *   - avisar-hoy: hoy es el día del aviso (faltan 5 días: el día 25 de 30). Los días
+ *     siguientes, hasta que vence, no vuelve a salir: ya se le avisó.
+ *   - vence-hoy: vence hoy (segundo toque).
+ *   - vencido: venció y todavía no se pausa. Sale todos los días: falta el pago.
+ *   - pausar: pasaron los 35 días. Sale todos los días hasta que se pausa o paga.
+ */
+export const APARTADOS_DEL_MAIL = ['pausar', 'vencido', 'vence-hoy', 'avisar-hoy'] as const
+export type ApartadoDelMail = (typeof APARTADOS_DEL_MAIL)[number]
+
+/** En qué apartado del mail diario va un local, o null si hoy no hay nada que hacer con él. */
+export function apartadoDelMail(cobro: Cobro): ApartadoDelMail | null {
+  switch (cobro.etapa) {
+    case 'avisar':
+      if (cobro.dias === 0) return 'vence-hoy'
+      return cobro.dias === DIAS_DE_AVISO ? 'avisar-hoy' : null
+    case 'vencido':
+      return 'vencido'
+    case 'pausar':
+      return 'pausar'
+    default:
+      return null
+  }
+}
+
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 
 /** "13/01" */

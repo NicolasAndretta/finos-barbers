@@ -3,7 +3,8 @@
  *
  * El reloj de la base (pg_cron, desde la migración 0015): qué tareas tiene
  * programadas, cómo salió la última vez de cada una, si el recordatorio por
- * mail (0027) está prendido y qué contestó la app, y qué muestras vencen
+ * mail (0027) está prendido y qué contestó la app, cómo salió el mail diario
+ * de cobros (0030) los últimos días, y qué muestras vencen
  * pronto. Solo lee: se puede correr en producción sin --produccion.
  *
  * ─── Uso ─────────────────────────────────────────────────────────────────────
@@ -58,6 +59,25 @@ try {
             from net._http_response order by created desc limit 3`)
         if (!respuestas.length) console.log('    (la app todavía no contestó ninguna vez: la base le pide cada 10 minutos)')
         for (const r of respuestas) console.log(`    ${r.status_code === 200 ? '✓' : '✗'} ${r.cuando}  ${r.status_code ?? 'sin respuesta'}  ${r.que}`)
+      }
+    }
+
+    // El mail diario de cobros (0030): sale con el mismo pedido del reloj, desde las 9.
+    const [{ hayMailDeCobros }] = (await cliente.query(
+      `select to_regclass('public.mails_de_cobros') is not null as "hayMailDeCobros"`)).rows
+    if (hayMailDeCobros) {
+      const { rows: dias } = await cliente.query(`
+        select to_char(fecha, 'DD/MM') as dia, intentos, locales, left(coalesce(detalle, ''), 80) as detalle,
+               to_char(salio_at at time zone 'America/Argentina/Buenos_Aires', 'HH24:MI') as salio,
+               en_curso_desde is not null as en_curso
+          from public.mails_de_cobros order by fecha desc limit 5`)
+      console.log('\n  El mail diario de cobros (los últimos días):')
+      if (!dias.length) console.log('    (todavía no corrió ningún día: sale con la primera vuelta del reloj después de las 9)')
+      for (const d of dias) {
+        const que = d.salio
+          ? (d.locales ? `salió a las ${d.salio} con ${d.locales} local(es)` : `no había nada que avisar (${d.salio})`)
+          : d.en_curso ? 'mandándose ahora' : `no salió (${d.intentos} de 3 intentos): ${d.detalle}`
+        console.log(`    ${d.salio ? '✓' : '✗'} ${d.dia}  ${que}`)
       }
     }
 

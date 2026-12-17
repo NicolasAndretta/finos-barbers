@@ -4,7 +4,8 @@
  * Cliente de Resend y funciones de envío de correo: los de los turnos (al
  * cliente), el recordatorio 24 horas antes (0027, lo dispara el reloj de la
  * base: ver src/lib/recordatorios.ts) y los avisos al equipo: cuando entra un
- * pedido de baja o de arrepentimiento, y cuando un local se da de alta solo (0028).
+ * pedido de baja o de arrepentimiento, cuando un local se da de alta solo (0028)
+ * y el mail diario de cobros (0030, ver src/lib/mail-de-cobros.ts).
  *
  * Cada mail sale con el nombre del local del turno (Fase 6: hasta ahí decían
  * "Roble Barbería" para cualquier local), y solo si el local está ACTIVO: en
@@ -395,6 +396,97 @@ export async function sendAvisoAlta(datos: DatosAlta): Promise<ResultadoEnvio> {
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'No se pudo mandar el aviso.' }
   }
+}
+
+// ─── El mail diario de cobros, para el equipo (0030) ─────────────────────────
+
+export interface LocalDelMailDeCobros {
+  nombre: string
+  /** "Prueba gratis · venció el 14 de diciembre · se pausa el 19 de diciembre · plan Básico" */
+  detalle: string
+  /** El link a su ficha en la plataforma. */
+  link: string
+}
+
+export interface DatosMailDeCobros {
+  /** "miércoles 16 de diciembre" */
+  hoy: string
+  /** Los apartados con algo, en orden (lo más urgente arriba). */
+  apartados: { titulo: string; ayuda: string; tono: 'peligro' | 'aviso'; locales: LocalDelMailDeCobros[] }[]
+  /** El asunto ya armado: "Cobros de hoy: 1 para pausar · 2 para avisar". */
+  asunto: string
+  /** El link a la lista de la plataforma. */
+  plataforma: string
+}
+
+/**
+ * Por qué no se puede mandar el mail de cobros, o null si se puede. Como los recordatorios,
+ * sin EMAIL_FROM ni se intenta: no llegaría.
+ */
+export function motivoParaNoMandarCobros(): string | null {
+  if (!process.env.AVISOS_MAIL?.trim()) return 'Falta AVISOS_MAIL (la casilla del equipo).'
+  return motivoParaNoRecordar()
+}
+
+/** Le manda al equipo (AVISOS_MAIL) el mail de cobros del día. No tira. */
+export async function sendMailDeCobros(datos: DatosMailDeCobros): Promise<ResultadoEnvio> {
+  const motivo = motivoParaNoMandarCobros()
+  if (motivo) return { ok: false, error: motivo }
+  try {
+    const { data, error } = await resend.emails.send({
+      from: remitente(PRODUCTO.nombre),
+      to: process.env.AVISOS_MAIL!.trim(),
+      subject: datos.asunto,
+      html: buildMailDeCobrosHtml(datos),
+    })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, id: data!.id }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'No se pudo mandar el mail de cobros.' }
+  }
+}
+
+function buildMailDeCobrosHtml(d: DatosMailDeCobros): string {
+  const colores = { peligro: '#b91c1c', aviso: '#b45309' }
+  const apartados = d.apartados.map((a) => `
+              <h2 style="margin:24px 0 4px;font-size:16px;color:${colores[a.tono]};">${escapeHtml(a.titulo)} (${a.locales.length})</h2>
+              <p style="margin:0 0 8px;font-size:13px;color:#71717a;line-height:1.5;">${escapeHtml(a.ayuda)}</p>
+              ${a.locales.map((l) => `
+              <div style="border:1px solid #e4e4e7;border-radius:8px;padding:12px 14px;margin:0 0 8px;">
+                <a href="${escapeHtml(l.link)}" style="font-size:15px;font-weight:700;color:#18181b;text-decoration:underline;">${escapeHtml(l.nombre)}</a>
+                <p style="margin:4px 0 0;font-size:13px;color:#3f3f46;line-height:1.5;">${escapeHtml(l.detalle)}</p>
+              </div>`).join('')}`).join('')
+  return `
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeHtml(d.asunto)}</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border-radius:12px;">
+          <tr>
+            <td style="padding:24px 20px;">
+              <p style="margin:0;font-size:13px;color:#71717a;">${escapeHtml(PRODUCTO.nombre)} · ${escapeHtml(d.hoy)}</p>
+              <h1 style="margin:4px 0 0;font-size:20px;color:#18181b;">Los cobros de hoy</h1>
+              ${apartados}
+              <p style="margin:24px 0 0;font-size:13px;color:#71717a;line-height:1.5;">
+                En la ficha de cada uno está el mensaje para mandarle, el botón para anotar el pago y el de pausar.
+                <a href="${escapeHtml(d.plataforma)}" style="color:#18181b;">Ver todos los locales</a>.
+              </p>
+            </td>
+          </tr>
+        </table>
+        <p style="margin:12px 0 0;font-size:12px;color:#a1a1aa;">Sale todos los días a la mañana, solo si hay algo para hacer.</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
 }
 
 // ─── Helpers de plantillas HTML ───────────────────────────────────────────────

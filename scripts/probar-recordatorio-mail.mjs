@@ -70,7 +70,9 @@ if (!(await resendAnda())) {
 const control = (ruta, cuerpo) => fetch(`${RESEND}/__control/${ruta}`, cuerpo === undefined ? {} : {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo),
 }).then((r) => r.json())
-const registro = () => control('registro')
+// Solo los recordatorios: la misma llamada puede mandar también el mail de cobros al equipo (0030),
+// que tiene su prueba (probar-mail-de-cobros.mjs).
+const registro = () => control('registro').then((lista) => lista.filter((m) => !m.subject.startsWith('Cobros de hoy')))
 
 const SB = env.NEXT_PUBLIC_SUPABASE_URL.replace(/\/+$/, '')
 const MAESTRA = env.SUPABASE_SERVICE_ROLE_KEY

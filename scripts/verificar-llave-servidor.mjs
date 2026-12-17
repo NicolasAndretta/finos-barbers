@@ -47,6 +47,7 @@ const REVISADOS = {
   'src/app/actions/alta.ts#crearMiLocal': 'el alta sola: alta_de_local (solo el servidor: así el tope por conexión no se saltea) con la cuenta de la sesión (getUser verifica la firma), no una que mande el formulario; la base revisa el mail confirmado, un local por cuenta y el tope por día, y crea el local de ESA cuenta',
   // El recordatorio por mail (0027): lo pide el reloj de la base con su llave.
   'src/lib/recordatorios.ts#mandarRecordatorios': 'tomar_recordatorios (solo el servidor) revisa la llave del reloj y toma los turnos de TODOS los locales activos a propósito: cada mail sale con los datos de SU turno y de SU local (se compara el local_id); recordatorio_no_salio devuelve a la cola solo los ids que se tomaron',
+  'src/lib/mail-de-cobros.ts#mandarMailDeCobros': 'tomar_mail_de_cobros (solo el servidor) revisa la llave del reloj y devuelve los locales ACTIVOS de toda la plataforma a propósito: el mail es para el equipo (AVISOS_MAIL), nunca para un local, y lleva solo nombre, plan, fechas y el link a la ficha (que pide ser del equipo); cerrar_mail_de_cobros solo toca el renglón del día',
   'src/lib/turnos-servidor.ts#turnoPorLink': 'la página del link de un turno: turno_por_link busca por la huella del token (no se puede listar); la página compara el local',
   'src/lib/turnos-servidor.ts#trasCancelar': 'después de cancelar: lee el turno de UN local (eq id y eq local_id) para el mail',
   // Lo del dominio (Parte C).

@@ -51,6 +51,7 @@ const SIN_LOCAL = {
   equipo: 'el equipo de la plataforma no pertenece a ningún local',
   planes: 'qué trae cada plan es de toda la plataforma (Fase 7); cada local dice el suyo en locales.plan',
   solicitudes: 'los pedidos de baja y de arrepentimiento son del producto, no de un local (0019): el local lo escribe la persona',
+  mails_de_cobros: 'un renglón por día del mail de cobros al equipo (0030): es de toda la plataforma, no de un local (sin políticas: solo el servidor)',
 }
 
 /** Lo de la web de 369: no se toca (ver docs/MULTITENANT.md). */
