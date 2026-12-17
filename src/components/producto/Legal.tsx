@@ -4,8 +4,8 @@
  *
  * Los datos del titular salen de PRODUCTO.titular. Mientras uno sea
  * provisorio (va entre corchetes), se ve resaltado para que no pase
- * desapercibido: lo completa Nico (docs/PASE-RETOQUE.md). Uno vacío (hoy, el
- * domicilio) no se muestra.
+ * desapercibido: lo completa Nico (docs/PASE-RETOQUE.md). Uno vacío no se
+ * muestra.
  */
 
 import Link from 'next/link'

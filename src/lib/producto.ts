@@ -51,17 +51,18 @@ export const PRODUCTO = {
     nombre: 'Nicolás Germán Andretta',
     cuit: '20-44789018-7',
     /**
-     * Vacío a propósito (05/11/2026): va el domicilio fiscal el día que se
-     * saque el monotributo, antes del primer cobro. La Res. 270/2020
-     * (comercio electrónico) pide un domicilio físico para vender.
+     * El domicilio del titular (lo decidió Nico el 16/12/2026, antes del
+     * primer cobro): no espera al monotributo. La Res. 270/2020 (comercio
+     * electrónico) pide un domicilio físico para vender. Si se saca el
+     * monotributo con otro domicilio fiscal, se cambia acá.
      */
-    domicilio: '',
+    domicilio: 'Albariño 2356, Ciudad Autónoma de Buenos Aires',
     mail: 'studioandmar@gmail.com',
     /** Por mail o WhatsApp, de lunes a viernes y al menos 8 horas (Disp. 954/2025). */
     horarioAtencion: 'De lunes a viernes, de 14 a 22, por WhatsApp y por mail',
   },
   /** Fecha de la última versión de los términos y de la privacidad. */
-  legalesActualizados: '14 de diciembre de 2026',
+  legalesActualizados: '16 de diciembre de 2026',
 } as const
 
 /** ¿Es una de las demos del producto (Roble, Malva)? */
