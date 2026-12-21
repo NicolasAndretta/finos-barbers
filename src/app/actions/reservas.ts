@@ -5,9 +5,11 @@ import { crearPreferencia } from '@/lib/mercadopago'
 import { cuentaDelLocal } from '@/lib/mp-conexion'
 import { direccionesDelCobro, modoDeCobro, referenciaDe } from '@/lib/cobros'
 import { getProfile, requireProfile, requireUser } from '@/lib/auth'
-import { sendConfirmacionTurno, datosDelLocal } from '@/lib/resend'
+import { sendConfirmacionTurno, sendAvisoReserva, datosDelLocal, type DatosAvisoReserva } from '@/lib/resend'
+import { whatsappInternacional } from '@/lib/contacto'
+import { urlPublica } from '@/lib/sitio'
 import { getLocal, localDeAccion } from '@/lib/local'
-import { localVisible, rutaLocal } from '@/lib/local-datos'
+import { localVisible, rutaLocal, type LocalPublico } from '@/lib/local-datos'
 import { refrescarLocales } from '@/lib/refrescar'
 import { DEMASIADOS_INTENTOS, permitirPorConexion } from '@/lib/limite'
 import { formatPrecio } from '@/lib/format'
@@ -193,6 +195,38 @@ export type ResultadoReserva =
       sinMercadoPago?: boolean
     }
 
+type DelAviso = Pick<DatosAvisoReserva,
+  'nombreCliente' | 'emailCliente' | 'whatsappCliente' | 'nombreBarbero' | 'servicio' | 'fecha' | 'hora' | 'senaPendiente'>
+
+/**
+ * Le avisa al dueño que le reservaron (20/12: en la clase de Delfi salió que es
+ * lo primero que pregunta un dueño, "¿y yo cómo me entero?"). Va a las cuentas
+ * con las que entra al panel; si no tiene ninguna, al mail del local. En una
+ * muestra no sale, como ningún mail. No tira: el turno ya está guardado.
+ */
+async function avisarAlDueno(servidor: ReturnType<typeof createServiceClient>, local: LocalPublico, datos: DelAviso): Promise<void> {
+  if (local.estado !== 'activo') return
+  try {
+    const { data, error } = await servidor.from('membresias').select('profiles ( email )')
+      .eq('local_id', local.id).eq('rol', 'dueno')
+    if (error) console.error('[reservas] no se pudieron leer los dueños para el aviso:', error.message)
+    const cuentas = ((data ?? []) as { profiles: unknown }[])
+      .flatMap((fila) => ([] as unknown[]).concat(fila.profiles ?? []))
+      .map((p) => (p as { email?: string | null }).email ?? '')
+      .filter(Boolean)
+    const { negocio, estadoLocal, profesional } = datosDelLocal(local)
+    const base = urlPublica()
+    const aviso = await sendAvisoReserva({
+      ...datos, negocio, estadoLocal, profesional,
+      destinos: cuentas.length ? cuentas : [local.email],
+      linkPanel: base ? `${base}${rutaLocal(local.slug, '/admin/turnos')}` : undefined,
+    })
+    if (!aviso.ok) console.error('[reservas] no se pudo avisar al dueño:', aviso.error)
+  } catch (err) {
+    console.error('[reservas] no se pudo avisar al dueño:', err instanceof Error ? err.message : err)
+  }
+}
+
 const texto = (formData: FormData, campo: string, max: number) =>
   ((formData.get(campo) as string | null) ?? '').trim().slice(0, max)
 
@@ -295,22 +329,30 @@ export async function crearReserva(formData: FormData): Promise<ResultadoReserva
     supabase.from('servicios').select('nombre').eq('id', servicio_id).eq('local_id', local.id).maybeSingle(),
   ])
 
-  // El turno YA está guardado: si el mail falla, se registra y se sigue.
+  // El turno YA está guardado: si un mail falla, se registra y se sigue. Salen
+  // los dos a la vez: la confirmación al cliente y el aviso al dueño.
   const [a, m, d] = fecha.split('-')
-  const envio = await sendConfirmacionTurno({
-    ...datosDelLocal(local),
+  const delTurno = {
     nombreCliente: nombre,
     emailCliente: email,
     nombreBarbero: barbero ? `${barbero.nombre} ${barbero.apellido}`.trim() : '',
     servicio: servicio?.nombre ?? '',
     fecha: `${d}/${m}/${a}`,
     hora,
-    link,
-    cancelacionHoras: turno.cancelacion_horas,
-    ...(turno.estado === 'pendiente' && {
-      senaPendiente: { monto: formatPrecio(turno.sena_monto), porTransferencia: metodo_pago !== 'mercadopago', alias: local.aliasPago || undefined },
+  }
+  const senaPendiente = turno.estado === 'pendiente'
+    ? { monto: formatPrecio(turno.sena_monto), porTransferencia: metodo_pago !== 'mercadopago' }
+    : undefined
+  const [envio] = await Promise.all([
+    sendConfirmacionTurno({
+      ...datosDelLocal(local),
+      ...delTurno,
+      link,
+      cancelacionHoras: turno.cancelacion_horas,
+      ...(senaPendiente && { senaPendiente: { ...senaPendiente, alias: local.aliasPago || undefined } }),
     }),
-  })
+    avisarAlDueno(servidor, local, { ...delTurno, whatsappCliente: whatsappInternacional(telefono), senaPendiente }),
+  ])
   if (!envio.ok) console.error('[reservas] no se pudo enviar la confirmación:', envio.error)
 
   refrescarLocales()

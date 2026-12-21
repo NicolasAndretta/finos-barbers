@@ -5,7 +5,8 @@
  * cliente), el recordatorio 24 horas antes (0027, lo dispara el reloj de la
  * base: ver src/lib/recordatorios.ts) y los avisos al equipo: cuando entra un
  * pedido de baja o de arrepentimiento, cuando un local se da de alta solo (0028)
- * y el mail diario de cobros (0030, ver src/lib/mail-de-cobros.ts).
+ * y el mail diario de cobros (0030, ver src/lib/mail-de-cobros.ts). Y al dueño,
+ * cada turno que le reservan desde su página (20/12).
  *
  * Cada mail sale con el nombre del local del turno (Fase 6: hasta ahí decían
  * "Roble Barbería" para cualquier local), y solo si el local está ACTIVO: en
@@ -396,6 +397,114 @@ export async function sendAvisoAlta(datos: DatosAlta): Promise<ResultadoEnvio> {
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'No se pudo mandar el aviso.' }
   }
+}
+
+// ─── El aviso al dueño: le reservaron un turno (20/12) ───────────────────────
+
+export interface DatosAvisoReserva {
+  /** El nombre del local. */
+  negocio: string
+  /** Solo un local activo avisa: en una muestra los turnos son de prueba. */
+  estadoLocal: string
+  /** Cómo se llama quien atiende en este rubro ("Barbero", "Manicura"...). */
+  profesional: string
+  /** A quién avisar: las cuentas con las que el dueño entra al panel (o el mail del local). */
+  destinos: string[]
+  nombreCliente: string
+  emailCliente: string
+  /** El WhatsApp del cliente, internacional y solo con números. */
+  whatsappCliente: string
+  nombreBarbero: string
+  servicio: string
+  /** "20/12/2026" */
+  fecha: string
+  /** "10:30" */
+  hora: string
+  /** Falta la seña: cuánto, y si la paga por transferencia o por Mercado Pago. */
+  senaPendiente?: { monto: string; porTransferencia: boolean }
+  /** Los turnos en su panel (vacío: el mail va sin botón). */
+  linkPanel?: string
+}
+
+/**
+ * Le avisa al dueño que le reservaron un turno desde su página. Lo manda el
+ * producto, no su local, y si lo contesta le escribe al cliente. Los turnos que
+ * carga el local en su panel no avisan. Es una ayuda: el turno ya está guardado
+ * y se ve en el panel. No tira.
+ */
+export async function sendAvisoReserva(d: DatosAvisoReserva): Promise<ResultadoEnvio> {
+  if (d.estadoLocal !== 'activo') return { ok: false, error: 'El local no está activo (es una muestra): no se avisa.' }
+  if (!process.env.RESEND_API_KEY) return { ok: false, error: 'Falta RESEND_API_KEY.' }
+  const destinos = [...new Set(d.destinos.map((m) => m.trim().toLowerCase()).filter((m) => m.includes('@')))]
+  if (destinos.length === 0) return { ok: false, error: 'El local no tiene un mail al que avisar.' }
+
+  try {
+    const { data, error } = await resend.emails.send({
+      from: remitente(PRODUCTO.nombre),
+      to: destinos,
+      ...(d.emailCliente && { replyTo: d.emailCliente }),
+      subject: `Turno nuevo: ${d.nombreCliente}, el ${d.fecha} a las ${d.hora}${d.senaPendiente ? ' (falta la seña)' : ''}`,
+      html: buildAvisoReservaHtml(d),
+    })
+    if (error) return { ok: false, error: error.message }
+    return { ok: true, id: data!.id }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'No se pudo mandar el aviso.' }
+  }
+}
+
+export function buildAvisoReservaHtml(d: DatosAvisoReserva): string {
+  const sena = d.senaPendiente
+    ? `
+              <p style="margin:20px 0 0;padding:14px 16px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;color:#78350f;font-size:14px;line-height:1.6;">
+                <strong>Falta la seña de ${escapeHtml(d.senaPendiente.monto)}.</strong> ${d.senaPendiente.porTransferencia
+                  ? 'La paga por transferencia: cuando te llegue, tocá «Confirmar seña» en tus turnos.'
+                  : 'Eligió pagarla por Mercado Pago: cuando la pague, el turno se confirma solo.'}
+              </p>`
+    : ''
+  const whatsapp = d.whatsappCliente
+    ? `
+              <p style="margin:16px 0 0;font-size:15px;"><a href="https://wa.me/${escapeHtml(d.whatsappCliente)}" style="color:#18181b;font-weight:700;">Escribirle por WhatsApp</a></p>`
+    : ''
+  const boton = d.linkPanel
+    ? `
+              <a href="${escapeHtml(d.linkPanel)}" style="display:block;max-width:280px;margin:24px auto 0;text-align:center;background:#18181b;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700;padding:14px 16px;border-radius:8px;">Ver mis turnos</a>`
+    : ''
+  return `
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Turno nuevo</title>
+</head>
+<body style="margin:0;padding:0;background:#f4f4f5;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="padding:24px 12px;">
+    <tr>
+      <td align="center">
+        <table cellpadding="0" cellspacing="0" style="width:100%;max-width:560px;background:#ffffff;border-radius:12px;">
+          <tr>
+            <td style="padding:24px 20px;">
+              <p style="margin:0;font-size:13px;color:#71717a;">${escapeHtml(PRODUCTO.nombre)} · ${escapeHtml(d.negocio)}</p>
+              <h1 style="margin:4px 0 20px;font-size:20px;color:#18181b;">Te reservaron un turno</h1>
+              <table width="100%" cellpadding="0" cellspacing="0" style="background:#f9f9f9;border-radius:8px;border:1px solid #e4e4e7;">
+                <tr><td style="padding:20px 20px 4px;">
+                  ${buildDetalleRow('Fecha', d.fecha)}
+                  ${buildDetalleRow('Hora', d.hora)}
+                  ${buildDetalleRow('Servicio', d.servicio)}
+                  ${d.nombreBarbero ? buildDetalleRow(d.profesional, d.nombreBarbero) : ''}
+                  ${buildDetalleRow('Cliente', d.nombreCliente)}
+                </td></tr>
+              </table>${whatsapp}${sena}${boton}
+            </td>
+          </tr>
+        </table>
+        <p style="margin:12px 0 0;font-size:12px;color:#a1a1aa;line-height:1.5;">Te llega uno por cada turno que te reservan desde tu página. Si contestás este mail, le escribís al cliente.</p>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`
 }
 
 // ─── El mail diario de cobros, para el equipo (0030) ─────────────────────────
