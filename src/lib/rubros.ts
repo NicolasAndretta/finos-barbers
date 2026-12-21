@@ -17,18 +17,43 @@ export type Palabras = {
   /** Quien atiende, en singular y en plural (en minúscula). */
   profesional: string
   profesionales: string
+  /** "la manicura", "una manicura": para no escribir "un manicura". */
+  femenino: boolean
+  /** Ejemplos para los formularios del panel, para que un local de uñas no vea "Corte clásico". */
+  ejemploServicio: string
+  ejemploEspecialidad: string
 }
 
 export const PALABRAS: Record<Rubro, Palabras> = {
-  barberia:   { negocio: 'Barbería',   profesional: 'barbero',     profesionales: 'barberos' },
-  unas:       { negocio: 'Uñas',       profesional: 'manicura',    profesionales: 'manicuras' },
-  pestanas:   { negocio: 'Pestañas',   profesional: 'profesional', profesionales: 'profesionales' },
-  peluqueria: { negocio: 'Peluquería', profesional: 'peluquero',   profesionales: 'peluqueros' },
-  estetica:   { negocio: 'Estética',   profesional: 'profesional', profesionales: 'profesionales' },
+  barberia:   { negocio: 'Barbería',   profesional: 'barbero',     profesionales: 'barberos',     femenino: false,
+                ejemploServicio: 'Corte clásico',            ejemploEspecialidad: 'Cortes clásicos y barba' },
+  unas:       { negocio: 'Uñas',       profesional: 'manicura',    profesionales: 'manicuras',    femenino: true,
+                ejemploServicio: 'Esmaltado semipermanente', ejemploEspecialidad: 'Semipermanente y nail art' },
+  pestanas:   { negocio: 'Pestañas',   profesional: 'profesional', profesionales: 'profesionales', femenino: false,
+                ejemploServicio: 'Lifting de pestañas',      ejemploEspecialidad: 'Lifting y extensiones' },
+  peluqueria: { negocio: 'Peluquería', profesional: 'peluquero',   profesionales: 'peluqueros',   femenino: false,
+                ejemploServicio: 'Corte y brushing',         ejemploEspecialidad: 'Color y mechas' },
+  estetica:   { negocio: 'Estética',   profesional: 'profesional', profesionales: 'profesionales', femenino: false,
+                ejemploServicio: 'Limpieza facial',          ejemploEspecialidad: 'Limpieza facial y depilación' },
 }
 
 export function palabrasDe(rubro: string): Palabras {
   return PALABRAS[rubro as Rubro] ?? PALABRAS.barberia
+}
+
+/** "un barbero" · "una manicura" */
+export function unProfesional(p: Palabras): string {
+  return `${p.femenino ? 'una' : 'un'} ${p.profesional}`
+}
+
+/** "el barbero" · "la manicura" */
+export function elProfesional(p: Palabras): string {
+  return `${p.femenino ? 'la' : 'el'} ${p.profesional}`
+}
+
+/** "Nuevo barbero" · "Nueva manicura" */
+export function nuevoProfesional(p: Palabras): string {
+  return `${p.femenino ? 'Nueva' : 'Nuevo'} ${p.profesional}`
 }
 
 /** "barbero" → "Barbero" */

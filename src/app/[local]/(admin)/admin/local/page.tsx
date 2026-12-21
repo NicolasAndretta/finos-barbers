@@ -85,7 +85,7 @@ export default function DatosDelLocalPage() {
             <label className={etiquetaCls} htmlFor="whatsapp_mensaje">Mensaje que se carga al tocar el botón de WhatsApp</label>
             <textarea id="whatsapp_mensaje" name="whatsapp_mensaje" defaultValue={local.whatsappMensaje === mensajeDeRelleno ? '' : local.whatsappMensaje} placeholder={mensajeDeRelleno} maxLength={300} rows={2} className={inputCls} />
           </div>
-          <Campo etiqueta="Instagram (el usuario)" nombre="instagram" inicial={local.instagram} ejemplo="eltano.barberia" />
+          <Campo etiqueta="Instagram (el usuario)" nombre="instagram" inicial={local.instagram} ejemplo="tulocal" />
           <Campo etiqueta="TikTok (el usuario)" nombre="tiktok" inicial={local.tiktok} />
         </Seccion>
 

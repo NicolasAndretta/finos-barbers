@@ -16,7 +16,7 @@ import React, { useCallback, useEffect, useState, useTransition } from 'react'
 import { useLocal } from '@/components/local/LocalProvider'
 import { Spinner } from '@/components/ui/Spinner'
 import { Confirmacion } from '@/components/ui/Confirmacion'
-import { conMayuscula } from '@/lib/rubros'
+import { conMayuscula, unProfesional } from '@/lib/rubros'
 import { NOMBRES_DIA, SEMANA, type Tramo } from '@/lib/horarios'
 import {
   adminGetHorarios, adminGuardarHorarios, adminGuardarReglas, adminCrearAusencia, adminEliminarAusencia,
@@ -279,7 +279,7 @@ function HorarioProfesionales({ slug, datos, alGuardar }: { slug: string; datos:
   })
 
   return (
-    <Seccion titulo={`Horario de cada ${local.palabras.profesional}`} detalle={`Si un ${local.palabras.profesional} no tiene horario propio, atiende en el horario del local. Si tiene, se ofrece lo que tienen en común.`}>
+    <Seccion titulo={`Horario de cada ${local.palabras.profesional}`} detalle={`Si ${unProfesional(local.palabras)} no tiene horario propio, atiende en el horario del local. Si tiene, se ofrece lo que tienen en común.`}>
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-5">
         <label className="flex items-center gap-2">
           <span className="text-sm text-zinc-400">{Profesional}</span>
@@ -354,7 +354,7 @@ function Ausencias({ slug, datos, alGuardar }: { slug: string; datos: Datos; alG
   }
 
   return (
-    <Seccion titulo="Ausencias" detalle={`Feriados (todo el local cerrado) o licencias de un ${local.palabras.profesional}. Esos días no se ofrecen turnos. El motivo no se muestra al público.`}>
+    <Seccion titulo="Ausencias" detalle={`Feriados (todo el local cerrado) o licencias de ${unProfesional(local.palabras)}. Esos días no se ofrecen turnos. El motivo no se muestra al público.`}>
       <form onSubmit={agregar} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 mb-5 items-end">
         <label className="block">
           <span className="block text-sm text-zinc-400 mb-1">Quién</span>

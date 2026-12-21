@@ -135,7 +135,7 @@ export default function AdminServiciosPage() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
         <div>
           <h1 className="text-3xl font-extrabold text-white tracking-tight">
-            Administración de Servicios
+            Servicios
           </h1>
           <p className="text-zinc-400 text-sm mt-1">
             Gestioná los servicios del local
@@ -178,7 +178,7 @@ export default function AdminServiciosPage() {
                 }
                 required
                 className="w-full bg-zinc-900 border border-zinc-800 text-white rounded-lg px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-amber-500/20"
-                placeholder="Ej: Corte Clásico"
+                placeholder={`Ej: ${local.palabras.ejemploServicio}`}
               />
             </div>
 

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation'
 import { requireProfile } from '@/lib/auth'
 import { getLocal } from '@/lib/local'
 import { rutaLocal } from '@/lib/local-datos'
+import { elProfesional } from '@/lib/rubros'
 
 // El área del cliente, en ESTE local.
 export default async function ClientDashboardPage({ params }: { params: Promise<{ local: string }> }) {
@@ -30,7 +31,7 @@ export default async function ClientDashboardPage({ params }: { params: Promise<
             </svg>
           </div>
           <h2 className="text-2xl font-bold text-white mb-2">Reservar Turno</h2>
-          <p className="text-zinc-400 text-sm leading-relaxed max-w-[85%]">Elegí el servicio, {local.palabras.profesional === 'profesional' ? 'el profesional' : `el ${local.palabras.profesional}`} y la hora para tu próxima visita.</p>
+          <p className="text-zinc-400 text-sm leading-relaxed max-w-[85%]">Elegí el servicio, {elProfesional(local.palabras)} y la hora para tu próxima visita.</p>
           <div className="mt-6 flex items-center text-sm font-bold text-zinc-300 gap-2">
             <span>Comenzar reserva</span>
             <svg className="w-4 h-4 transform group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">

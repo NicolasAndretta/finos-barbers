@@ -8,6 +8,7 @@ import {
 } from '@/app/actions/barberos'
 import { Spinner } from '@/components/ui/Spinner'
 import { ImageUploadField } from '@/components/ui/ImageUploadField'
+import { conMayuscula, nuevoProfesional } from '@/lib/rubros'
 
 type Barbero = {
   id: string; nombre: string; apellido: string; activo: boolean
@@ -20,6 +21,8 @@ const EMPTY: FormState = { id: null, nombre: '', apellido: '', especialidad: '',
 export default function AdminBarberosPage() {
   // El local del panel (el de la dirección): todo lo que se lee o se crea es de él.
   const local = useLocal()
+  // Las palabras del rubro: "manicuras" en un local de uñas, no "barberos".
+  const p = local.palabras
   const [items, setItems]            = useState<Barbero[]>([])
   const [loading, setLoading]        = useState(true)
   const [isPending, startTransition] = useTransition()
@@ -88,7 +91,7 @@ export default function AdminBarberosPage() {
     <div className="w-full">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
         <div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight">Barberos</h1>
+          <h1 className="text-3xl font-extrabold text-white tracking-tight">{conMayuscula(p.profesionales)}</h1>
           <p className="text-zinc-400 text-sm mt-1">El equipo que aparece en la web y en la reserva.</p>
           {/* Lo que permite el plan (Fase 7). La base es la que frena el de más. */}
           {local.plan.maxProfesionales !== null && !loading && (
@@ -101,12 +104,12 @@ export default function AdminBarberosPage() {
           )}
         </div>
         <button onClick={() => { reset(); setShowForm(true) }}
-          className="bg-amber-500 hover:bg-amber-400 text-black text-sm font-bold px-5 py-2.5 rounded-lg cursor-pointer">+ Nuevo Barbero</button>
+          className="bg-amber-500 hover:bg-amber-400 text-black text-sm font-bold px-5 py-2.5 rounded-lg cursor-pointer">+ {nuevoProfesional(p)}</button>
       </div>
 
       {showForm && (
         <form onSubmit={handleSubmit} className="bg-zinc-950 border border-zinc-800 rounded-xl p-6 mb-8 space-y-4">
-          <h2 className="text-xl font-bold text-white">{form.id ? 'Editar' : 'Nuevo'} barbero</h2>
+          <h2 className="text-xl font-bold text-white">{form.id ? `Editar ${p.profesional}` : nuevoProfesional(p)}</h2>
           {error && <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5">{error}</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div><label className="block text-sm text-zinc-400 mb-1">Nombre</label>
@@ -114,13 +117,13 @@ export default function AdminBarberosPage() {
             <div><label className="block text-sm text-zinc-400 mb-1">Apellido</label>
               <input value={form.apellido} onChange={e => setForm({ ...form, apellido: e.target.value })} className={inputCls} /></div>
             <div><label className="block text-sm text-zinc-400 mb-1">Especialidad</label>
-              <input value={form.especialidad} onChange={e => setForm({ ...form, especialidad: e.target.value })} className={inputCls} placeholder="Cortes clásicos y barba" /></div>
+              <input value={form.especialidad} onChange={e => setForm({ ...form, especialidad: e.target.value })} className={inputCls} placeholder={p.ejemploEspecialidad} /></div>
             <div><label className="block text-sm text-zinc-400 mb-1">Días (separados por coma)</label>
               <input value={form.dias} onChange={e => setForm({ ...form, dias: e.target.value })} className={inputCls} placeholder="Lunes, Martes, Sábado" /></div>
           </div>
           <div><label className="block text-sm text-zinc-400 mb-1">Bio</label>
-            <textarea rows={2} value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })} className={inputCls + ' resize-none'} placeholder="Una línea sobre el barbero..." /></div>
-          <ImageUploadField label="Foto del barbero" value={form.foto_url} onChange={(url) => setForm({ ...form, foto_url: url })} />
+            <textarea rows={2} value={form.bio} onChange={e => setForm({ ...form, bio: e.target.value })} className={inputCls + ' resize-none'} placeholder="Una línea sobre quién atiende..." /></div>
+          <ImageUploadField label="Foto" value={form.foto_url} onChange={(url) => setForm({ ...form, foto_url: url })} />
           <div className="flex gap-3 pt-1">
             <button type="submit" disabled={isPending} className="bg-amber-500 hover:bg-amber-400 disabled:bg-amber-500/50 text-black text-sm font-bold px-6 py-2.5 rounded-lg flex items-center gap-2 cursor-pointer">
               {isPending && <Spinner className="w-4 h-4 text-black" />}{form.id ? 'Actualizar' : 'Crear'}</button>
@@ -163,9 +166,9 @@ export default function AdminBarberosPage() {
                     <p className="text-[11px] text-zinc-500">Las cuentas propias de cada profesional, con su agenda, son del plan Pro en adelante.</p>
                   ) : cuentaFor === b.id ? (
                     <div className="space-y-2">
-                      <p className="text-[11px] text-zinc-400 font-semibold">Crear cuenta de acceso (rol barbero)</p>
+                      <p className="text-[11px] text-zinc-400 font-semibold">Crear su cuenta de acceso</p>
                       {cuentaError && <p className="text-[11px] text-red-400">{cuentaError}</p>}
-                      <input value={cuentaEmail} onChange={e => setCuentaEmail(e.target.value)} type="email" placeholder="email del barbero"
+                      <input value={cuentaEmail} onChange={e => setCuentaEmail(e.target.value)} type="email" placeholder="su email"
                         className="w-full bg-zinc-900 border border-zinc-800 text-white text-xs rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20" />
                       <input value={cuentaPass} onChange={e => setCuentaPass(e.target.value)} type="text" placeholder="contraseña (mín. 6)"
                         className="w-full bg-zinc-900 border border-zinc-800 text-white text-xs rounded-md px-3 py-2 focus:outline-none focus:ring-2 focus:ring-amber-500/20" />
@@ -176,7 +179,7 @@ export default function AdminBarberosPage() {
                         <button onClick={() => setCuentaFor(null)} disabled={isPending}
                           className="text-[11px] font-bold text-zinc-400 bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-md cursor-pointer">Cancelar</button>
                       </div>
-                      <p className="text-[10px] text-zinc-600">Pasale estos datos al barbero. Podrá cambiar la clave con &quot;¿Olvidaste tu contraseña?&quot;.</p>
+                      <p className="text-[10px] text-zinc-600">Pasale estos datos. Puede cambiar la clave con &quot;¿Olvidaste tu contraseña?&quot;.</p>
                     </div>
                   ) : (
                     <button onClick={() => abrirCuenta(b)} disabled={isPending}

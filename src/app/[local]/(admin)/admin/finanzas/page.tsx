@@ -22,7 +22,7 @@ const MES_NOMBRES = [
 
 const CATEGORIAS: Record<TipoTransaccion, { value: string; label: string }[]> = {
   ingreso: [
-    { value: 'servicios', label: 'Servicios / Cortes' },
+    { value: 'servicios', label: 'Servicios' },
     { value: 'productos', label: 'Venta de productos' },
     { value: 'otro',      label: 'Otro ingreso' },
   ],
