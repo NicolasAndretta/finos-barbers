@@ -393,9 +393,12 @@ function Confirmacion({ listo }: { listo: Listo }) {
       <LinkDelTurno link={listo.link} nombreLocal={local.nombre} />
 
       <p className="text-xs text-zinc-500 max-w-md">
-        {listo.mail
-          ? 'También te lo mandamos por mail.'
-          : 'No pudimos mandarte el mail: guardate el link ahora.'}{' '}
+        {listo.muestra
+          // En una muestra no salen mails: no mostrar el aviso de falla, que el dueño lee como un error.
+          ? 'En tu local, a tu cliente le llega este turno por mail, con el link para verlo o cancelarlo.'
+          : listo.mail
+            ? 'También te lo mandamos por mail.'
+            : 'No pudimos mandarte el mail: guardate el link ahora.'}{' '}
         Podés cancelarlo hasta {plazoEnPalabras(listo.cancelacionHoras)} del turno.
       </p>
 
