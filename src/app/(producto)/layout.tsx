@@ -79,7 +79,7 @@ export default function ProductoLayout({ children }: { children: React.ReactNode
               <p className="text-zinc-400 text-sm leading-relaxed">
                 Turnos online y la página propia de tu local. Hecho en Buenos Aires.
               </p>
-              <p className="text-zinc-500 text-sm">
+              <p className="text-zinc-400 text-sm">
                 {PRODUCTO.nombre} es un producto de <span className="text-zinc-300 font-semibold">{PRODUCTO.marca}</span>.
               </p>
             </div>
@@ -121,7 +121,7 @@ export default function ProductoLayout({ children }: { children: React.ReactNode
             </Link>
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-t border-white/5 pt-6 text-xs">
-            <p className="text-zinc-600">© {new Date().getFullYear()} {PRODUCTO.nombre}</p>
+            <p className="text-zinc-400">© {new Date().getFullYear()} {PRODUCTO.nombre}</p>
             <nav aria-label="Legales" className="flex flex-wrap gap-x-5 gap-y-2">
               {LINKS_LEGALES.map((l) => (
                 <Link key={l.href} href={l.href} className="text-zinc-400 hover:text-white transition-colors">

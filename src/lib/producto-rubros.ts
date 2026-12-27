@@ -39,6 +39,40 @@ export type EnfoqueDelProducto = {
   demo: 'roble' | 'malva'
   /** Cómo se lo nombra en la lista de rubros: "Barberías". */
   nombre: string
+  /**
+   * La página habla de "clientas" (uñas, pestañas y estética, 26/12/2026): el resto de la página
+   * del producto (el titular, las preguntas, los planes) dice "que tus clientas reserven solas".
+   */
+  clientas: boolean
+}
+
+/** Las palabras de la página que cambian si habla de clientas (ver `clientas`). */
+export type Clientela = {
+  /** "clientes" · "clientas" */
+  clientes: string
+  /** "solos" · "solas" */
+  solos: string
+  /** "El cliente" · "La clienta" */
+  elCliente: string
+  /** "tu cliente" · "tu clienta" */
+  tuCliente: string
+  /** "los clientes" · "las clientas" */
+  losClientes: string
+  /** "varios" · "varias" */
+  varios: string
+  /** "cada uno" · "cada una" */
+  cadaUno: string
+}
+
+export function clientelaDe(enfoque: EnfoqueDelProducto): Clientela {
+  return enfoque.clientas
+    ? { clientes: 'clientas', solos: 'solas', elCliente: 'La clienta', tuCliente: 'tu clienta', losClientes: 'las clientas', varios: 'varias', cadaUno: 'cada una' }
+    : { clientes: 'clientes', solos: 'solos', elCliente: 'El cliente', tuCliente: 'tu cliente', losClientes: 'los clientes', varios: 'varios', cadaUno: 'cada uno' }
+}
+
+/** Las mismas palabras, a partir del rubro del local (el alta y la pantalla de listo). */
+export function clientelaDelRubro(rubro: string | null | undefined): Clientela {
+  return clientelaDe(RUBROS_DEL_PRODUCTO.find((e) => e.rubro === rubro) ?? GENERAL)
 }
 
 const LA_SENA: Problema = {
@@ -76,6 +110,7 @@ export const GENERAL: EnfoqueDelProducto = {
   ],
   demo: 'roble',
   nombre: 'Todos los rubros',
+  clientas: false,
 }
 
 export const RUBROS_DEL_PRODUCTO: EnfoqueDelProducto[] = [
@@ -108,6 +143,7 @@ export const RUBROS_DEL_PRODUCTO: EnfoqueDelProducto[] = [
     ],
     demo: 'roble',
     nombre: 'Barberías',
+    clientas: false,
   },
   {
     ruta: 'peluquerias',
@@ -142,6 +178,7 @@ export const RUBROS_DEL_PRODUCTO: EnfoqueDelProducto[] = [
     ],
     demo: 'roble',
     nombre: 'Peluquerías',
+    clientas: false,
   },
   {
     ruta: 'unas',
@@ -176,6 +213,7 @@ export const RUBROS_DEL_PRODUCTO: EnfoqueDelProducto[] = [
     ],
     demo: 'malva',
     nombre: 'Uñas',
+    clientas: true,
   },
   {
     ruta: 'pestanas-y-cejas',
@@ -210,17 +248,18 @@ export const RUBROS_DEL_PRODUCTO: EnfoqueDelProducto[] = [
     ],
     demo: 'malva',
     nombre: 'Pestañas y cejas',
+    clientas: true,
   },
   {
     ruta: 'estetica',
     rubro: 'estetica',
     titulo: 'Turnos online para centros de estética',
     descripcion:
-      'La página de tu centro de estética, con turnos online, seña y reseñas de clientes que fueron de verdad. ' +
+      'La página de tu centro de estética, con turnos online, seña y reseñas de clientas que fueron de verdad. ' +
       'Creala gratis y probala 30 días, sin tarjeta.',
     h1: 'Turnos online para estética',
     bajada:
-      'Retoque le da a tu centro de estética su propia página: tus clientes eligen el tratamiento, con quién y el horario, y ' +
+      'Retoque le da a tu centro de estética su propia página: tus clientas eligen el tratamiento, con quién y el horario, y ' +
       'dejan la seña. Vos te dedicás a atender.',
     tuLocal: 'tu centro de estética',
     profesional: 'profesional',
@@ -229,10 +268,10 @@ export const RUBROS_DEL_PRODUCTO: EnfoqueDelProducto[] = [
       {
         titulo: 'El WhatsApp a toda hora',
         problema: 'Consultas de precio, de horarios y de disponibilidad: todo por mensaje, mientras atendés.',
-        solucion: 'Tu página muestra cada tratamiento con su precio y lo que dura, y reservan solos en los horarios libres.',
+        solucion: 'Tu página muestra cada tratamiento con su precio y lo que dura, y reservan solas en los horarios libres.',
       },
       {
-        titulo: 'El que no viene',
+        titulo: 'La que no viene',
         problema: 'Una limpieza facial es una hora de cabina. Si no viene, esa hora no vuelve.',
         solucion: 'Pedí una seña al reservar, para que el turno se tome en serio. Y anotá quién no vino, así lo tenés registrado.',
       },
@@ -244,6 +283,7 @@ export const RUBROS_DEL_PRODUCTO: EnfoqueDelProducto[] = [
     ],
     demo: 'malva',
     nombre: 'Estética',
+    clientas: true,
   },
 ]
 

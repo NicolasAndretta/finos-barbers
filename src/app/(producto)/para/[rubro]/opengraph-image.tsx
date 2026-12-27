@@ -1,6 +1,6 @@
 import { ImageResponse } from 'next/og'
 import { PRODUCTO } from '@/lib/producto'
-import { enfoqueDe, RUBROS_DEL_PRODUCTO } from '@/lib/producto-rubros'
+import { clientelaDe, enfoqueDe, RUBROS_DEL_PRODUCTO } from '@/lib/producto-rubros'
 
 // La imagen que se ve al compartir la página de un rubro (WhatsApp, Instagram).
 export const alt = `${PRODUCTO.nombre}: turnos online`
@@ -14,7 +14,8 @@ export function generateStaticParams() {
 export default async function Imagen({ params }: { params: Promise<{ rubro: string }> }) {
   const enfoque = enfoqueDe((await params).rubro)
   const etiqueta = (enfoque?.h1 ?? 'Turnos online').toUpperCase()
-  const linea = `La página de ${enfoque?.tuLocal ?? 'tu local'}, donde tus clientes reservan solos.`
+  const c = enfoque ? clientelaDe(enfoque) : { clientes: 'clientes', solos: 'solos' }
+  const linea = `La página de ${enfoque?.tuLocal ?? 'tu local'}, donde tus ${c.clientes} reservan ${c.solos}.`
   return new ImageResponse(
     (
       <div

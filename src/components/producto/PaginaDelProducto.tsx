@@ -23,17 +23,17 @@ import { getPlanes, type Plan } from '@/lib/planes'
 import { PRODUCTO, whatsappProducto } from '@/lib/producto'
 import { rutaLocal, type Capacidad } from '@/lib/local-datos'
 import { formatPrecio } from '@/lib/format'
-import { DEMOS, GENERAL, RUBROS_DEL_PRODUCTO, type EnfoqueDelProducto } from '@/lib/producto-rubros'
+import { clientelaDe, DEMOS, GENERAL, RUBROS_DEL_PRODUCTO, type Clientela, type EnfoqueDelProducto } from '@/lib/producto-rubros'
 
 /** Cómo se dice cada cosa que trae un plan (lo que trae cada uno sale de la base). */
-const LO_QUE_TRAE: { capacidad: Capacidad; texto: string }[] = [
+const loQueTrae = (c: Clientela): { capacidad: Capacidad; texto: string }[] => [
   { capacidad: 'cuentasProfesionales', texto: 'Cada profesional con su cuenta y su agenda' },
   { capacidad: 'senas', texto: 'Seña con Mercado Pago, directo a tu cuenta' },
-  { capacidad: 'resenas', texto: 'Reseñas de clientes que fueron de verdad' },
+  { capacidad: 'resenas', texto: `Reseñas de ${c.clientes} que fueron de verdad` },
   { capacidad: 'reportes', texto: 'Reportes: turnos, cancelados y los que no vinieron' },
   { capacidad: 'tienda', texto: 'Tienda con tus productos' },
   { capacidad: 'finanzas', texto: 'Caja e ingresos' },
-  { capacidad: 'exportar', texto: 'Tus turnos y clientes, para descargar' },
+  { capacidad: 'exportar', texto: `Tus turnos y ${c.clientes}, para descargar` },
 ]
 
 /** Lo que traen todos los planes: no depende del plan, así que no está en la tabla. */
@@ -111,8 +111,15 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
     return `/empezar${consulta.size ? `?${consulta.toString()}` : ''}`
   }
   const whatsapp = whatsappProducto(`Hola! Quiero que me armen la página de ${PRODUCTO.nombre} para ${enfoque.tuLocal.replace(/^tu /, 'mi ')}.`)
+  const c = clientelaDe(enfoque)
+  const LO_QUE_TRAE = loQueTrae(c)
   const demoPrincipal = DEMOS[enfoque.demo]
   const otraDemo = DEMOS[enfoque.demo === 'roble' ? 'malva' : 'roble']
+  // Arriba, en uñas, pestañas y estética se ve solo Malva (26/12/2026): una barbería al lado
+  // confundía. En la general, barberías y peluquerías, Roble adelante y Malva atrás.
+  const conOtraDemoArriba = enfoque.demo === 'roble'
+  // El precio arriba (26/12/2026): el más barato de la tabla `planes`, no un número escrito acá.
+  const desde = PRODUCTO.mostrarPrecios && planes.length ? Math.min(...planes.map((p) => p.precio)) : null
 
   const llamados = (
     <div className="flex flex-col sm:flex-row gap-3 w-full sm:w-auto">
@@ -133,13 +140,26 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
               {enfoque.h1}
             </h1>
             <p className="font-display text-[2.6rem] leading-[0.98] sm:text-6xl lg:text-[4.2rem] text-white tracking-tight">
-              Que tus clientes <span className="text-wood-gradient">reserven solos</span>.
+              Que tus {c.clientes} <span className="text-wood-gradient">reserven {c.solos}</span>.
             </p>
             <p className="text-zinc-300 text-base sm:text-lg leading-relaxed max-w-xl">{enfoque.bajada}</p>
+            {desde !== null && (
+              <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-zinc-300">
+                {/* Los espacios de verdad, para que el lector de pantalla no lo lea todo junto. */}
+                <span className="text-base">Desde</span>{' '}
+                <span className="font-display text-4xl sm:text-5xl text-white leading-none whitespace-nowrap">{formatPrecio(desde)}</span>{' '}
+                <span className="text-base">por mes</span>
+              </p>
+            )}
             {llamados}
-            <p className="text-sm text-zinc-400 leading-relaxed max-w-md border-l-2 border-amber-400/60 pl-3">
+            <p className="text-sm text-zinc-300 leading-relaxed max-w-md border-l-2 border-amber-400/60 pl-3">
               <span className="text-white font-semibold">30 días gratis, sin tarjeta.</span> Tu página queda andando hoy, con tu
-              propia dirección.
+              propia dirección.{' '}
+              {planes.length > 0 && (
+                <Link href="#planes" className="text-white font-semibold underline underline-offset-2 hover:text-zinc-300 whitespace-nowrap">
+                  Ver los planes
+                </Link>
+              )}
             </p>
             {esGeneral && (
               <nav aria-label="Rubros" className="flex flex-wrap gap-2 pt-1">
@@ -161,10 +181,20 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
             <div className="absolute -inset-10 bg-amber-500/10 blur-[80px] rounded-full pointer-events-none" aria-hidden="true" />
             <div className="relative flex items-start justify-center">
               <CeluDeDemo demo={enfoque.demo} prioridad className="w-[62%] max-w-[270px] z-10" />
-              <CeluDeDemo demo={otraDemo.slug as keyof typeof DEMOS} className="w-[52%] max-w-[230px] -ml-[14%] mt-12 opacity-90" />
+              {conOtraDemoArriba && (
+                <CeluDeDemo demo={otraDemo.slug as keyof typeof DEMOS} className="w-[52%] max-w-[230px] -ml-[14%] mt-12 opacity-90" />
+              )}
             </div>
-            <p className="relative text-center text-xs text-zinc-500 mt-4">
-              {demoPrincipal.nombre} y {otraDemo.nombre}, dos locales de muestra. <span className="text-amber-400">Tocalos y recorrelos.</span>
+            <p className="relative text-center text-xs text-zinc-400 mt-4">
+              {conOtraDemoArriba ? (
+                <>
+                  {demoPrincipal.nombre} y {otraDemo.nombre}, dos locales de muestra. <span className="text-amber-400">Tocalos y recorrelos.</span>
+                </>
+              ) : (
+                <>
+                  {demoPrincipal.nombre}, {demoPrincipal.que}. <span className="text-amber-400">Tocalo y recorrelo.</span>
+                </>
+              )}
             </p>
           </div>
         </div>
@@ -200,13 +230,13 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
             No es un calendario: es la página de {enfoque.tuLocal}
           </h2>
           <p className="text-zinc-400 mt-4 leading-relaxed">
-            Una dirección para compartir, con tu nombre y tu marca. Ahí tus clientes ven todo y reservan.
+            Una dirección para compartir, con tu nombre y tu marca. Ahí tus {c.clientes} ven todo y reservan.
           </p>
         </div>
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
           {[
             { titulo: 'Tus servicios y precios', texto: 'Cada servicio con lo que dura y lo que sale. Lo cambiás vos desde el panel.' },
-            { titulo: 'Tu equipo y sus horarios', texto: `Cada ${enfoque.profesional} con sus días y sus horas. El cliente elige con quién atenderse.` },
+            { titulo: 'Tu equipo y sus horarios', texto: `Cada ${enfoque.profesional} con sus días y sus horas. ${c.elCliente} elige con quién atenderse.` },
             { titulo: 'La seña', texto: 'Por transferencia en todos los planes. Con Mercado Pago, la plata va directo a tu cuenta.' },
             { titulo: 'Reseñas de verdad', texto: 'Solo puede dejar una reseña quien tuvo un turno. Vos podés ocultarlas, no inventarlas.' },
             { titulo: 'Tu logo y tu color', texto: `Subís tu logo y elegís el color de tu página. Se ve como ${enfoque.tuLocal}, no como un sistema.` },
@@ -259,10 +289,13 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
           </div>
           <ol className="grid md:grid-cols-3 gap-4 sm:gap-5">
             {[
-              { titulo: 'Creá tu cuenta', texto: 'Con tu mail. Te mandamos un link para confirmarlo y seguís.' },
               {
-                titulo: 'Cargá tu local',
-                texto: 'El nombre, dónde queda y tu WhatsApp. Arranca con los servicios típicos de tu rubro y un horario de base.',
+                titulo: 'Armá tu página',
+                texto: 'Elegí tu rubro y poné el nombre de tu local: la ves al instante, antes de crear una cuenta. Arranca con los servicios típicos de tu rubro y un horario de base.',
+              },
+              {
+                titulo: 'Creá tu cuenta para guardarla',
+                texto: 'Con tu mail. Te mandamos un link para confirmarlo y la publicás con un toque.',
               },
               {
                 titulo: 'Compartí tu link',
@@ -312,12 +345,12 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
                   {PRODUCTO.mostrarPrecios && (
                     <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5">
                       <span className="font-display text-4xl lg:text-3xl xl:text-4xl text-amber-400 whitespace-nowrap">{formatPrecio(plan.precio)}</span>
-                      <span className="text-zinc-500 text-sm whitespace-nowrap">por mes</span>
+                      <span className="text-zinc-400 text-sm whitespace-nowrap">por mes</span>
                     </p>
                   )}
                   <p className="text-sm text-zinc-300 font-semibold mt-4">{profesionales(plan)}</p>
                   <div className="mt-5 pt-5 border-t border-white/5 flex-1">
-                    <p className="text-xs uppercase tracking-[0.15em] text-zinc-500 font-semibold mb-3">
+                    <p className="text-xs uppercase tracking-[0.15em] text-zinc-400 font-semibold mb-3">
                       {anterior ? `Todo lo del ${anterior.nombre}, más:` : 'Trae:'}
                     </p>
                     <ul className="flex flex-col gap-2.5">
@@ -345,7 +378,7 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
                 Precio de lanzamiento, por mes. <span className="text-zinc-200 font-semibold">Pagando el año, pagás 10 meses y usás 12.</span>{' '}
               </>
             )}
-            Se paga por transferencia o con Mercado Pago. Los turnos y los clientes son tuyos: los descargás cuando quieras desde tu
+            Se paga por transferencia o con Mercado Pago. Los turnos y {c.losClientes} son tuyos: los descargás cuando quieras desde tu
             panel.
           </p>
         </section>
@@ -359,12 +392,12 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
           <div className="flex flex-col gap-3">
             {[
               {
-                p: '¿Mis clientes tienen que bajar una app?',
+                p: `¿Mis ${c.clientes} tienen que bajar una app?`,
                 r: 'No. Reservan desde el navegador del celu, con el link de tu página, y no necesitan crear una cuenta: dejan su nombre, su WhatsApp y su mail.',
               },
               {
                 p: '¿Cuánto tardo en tenerla andando?',
-                r: 'Unos minutos: creás tu cuenta, cargás el nombre de tu local, dónde queda y tu WhatsApp, y tu página ya toma turnos. Después ajustás servicios, precios y horarios desde tu panel.',
+                r: 'Unos minutos: elegís tu rubro, ponés el nombre de tu local, dónde queda y tu WhatsApp, y la ves antes de crear la cuenta. Confirmás tu mail y tu página ya toma turnos. Después ajustás servicios, precios y horarios desde tu panel.',
               },
               {
                 p: '¿Cobran comisión por turno?',
@@ -376,13 +409,13 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
               },
               {
                 p: '¿Cómo cobro la seña?',
-                r: 'Por transferencia, en todos los planes: tu cliente ve tu alias y vos marcás la seña como recibida. Con Mercado Pago (desde el plan Pro), se paga al reservar y queda registrada sola.',
+                r: `Por transferencia, en todos los planes: ${c.tuCliente} ve tu alias y vos marcás la seña como recibida. Con Mercado Pago (desde el plan Pro), se paga al reservar y queda registrada sola.`,
               },
               {
-                p: '¿Sirve si somos varios?',
+                p: `¿Sirve si somos ${c.varios}?`,
                 r: planes.length
-                  ? `Sí, cada uno con sus horarios. ${planes.map((pl) => `${pl.nombre}: ${profesionales(pl).toLowerCase()}`).join('. ')}.`
-                  : 'Sí, cada uno con sus horarios.',
+                  ? `Sí, ${c.cadaUno} con sus horarios. ${planes.map((pl) => `${pl.nombre}: ${profesionales(pl).toLowerCase()}`).join('. ')}.`
+                  : `Sí, ${c.cadaUno} con sus horarios.`,
               },
               {
                 p: '¿Puedo pasar los turnos que ya tengo?',
@@ -394,7 +427,7 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
               },
               {
                 p: '¿Qué pasa si dejo de pagar?',
-                r: 'Unos días antes de que venza te avisamos. Si a los 5 días de vencido no está pago, tu página se pausa: tus clientes ven un aviso y no pueden reservar. No se borra nada, y vuelve apenas pagás.',
+                r: `Unos días antes de que venza te avisamos. Si a los 5 días de vencido no está pago, tu página se pausa: tus ${c.clientes} ven un aviso y no pueden reservar. No se borra nada, y vuelve apenas pagás.`,
               },
               {
                 p: '¿Puedo dar de baja cuando quiera?',

@@ -8,11 +8,19 @@
  * con los 30 días gratis desde ese momento. Sin el equipo de por medio.
  * /plataforma/nuevo sigue igual: el equipo sigue armando muestras desde ahí.
  *
+ * Desde el 26/12/2026 el alta arranca por el local: en /empezar el dueño ve cómo
+ * queda su página antes de crear la cuenta (la vista previa se arma en el
+ * navegador, sin la base). Recién al final crea la cuenta para guardarla.
+ *
  * Tres pasos:
  *   - crearCuentaParaAlta: la cuenta, con el mail verificado (Supabase manda el
- *     link). La cuenta lleva la marca `alta`: al confirmar, /auth/callback la
- *     manda a cargar su local (la plantilla del mail de Supabase no lleva la
- *     dirección de vuelta, por eso va en la cuenta).
+ *     link). La cuenta lleva la marca `alta` y el borrador del local (lo que
+ *     escribió antes): al confirmar, /auth/callback la manda a /empezar/local,
+ *     que lo muestra listo para publicar (la plantilla del mail de Supabase no
+ *     lleva la dirección de vuelta, por eso va en la cuenta). El borrador es
+ *     solo para no volver a escribirlo: no se le cree nada.
+ *   - seguirDespuesDeConfirmar: si confirmó el mail en otro celu (o el mail se
+ *     abrió en otro navegador), entra acá con lo que ya escribió y sigue.
  *   - revisarDireccion: si la dirección web que eligió está libre, y si no,
  *     otras parecidas que sí.
  *   - crearMiLocal: el local, con la plantilla de su rubro y el horario de base.
@@ -36,7 +44,7 @@ import { refrescarLocales } from '@/lib/refrescar'
 import { errorDeAuth, MENSAJES_AUTH } from '@/lib/errores-auth'
 import { esRubro, PLANTILLAS, slugDe } from '@/lib/plantillas'
 import { errorDeWhatsapp, normalizarWhatsapp } from '@/lib/contacto'
-import { esPlanDeAlta, type EstadoDireccion } from '@/lib/alta'
+import { esPlanDeAlta, leerBorrador, type EstadoDireccion } from '@/lib/alta'
 import { sendAvisoAlta } from '@/lib/resend'
 import { esSlug } from '@/lib/local-datos'
 import { palabrasDe } from '@/lib/rubros'
@@ -67,6 +75,16 @@ export async function crearCuentaParaAlta(_prev: EstadoCuentaAlta, formData: For
   const password = ((formData.get('password') as string | null) ?? '').slice(0, 200)
   const planRaw = formData.get('plan')
   const rubroRaw = formData.get('rubro')
+  // Lo que escribió del local antes de crear la cuenta (26/12/2026). Se limpia y se guarda en la
+  // cuenta para no volver a pedirlo: el alta lo revisa todo otra vez.
+  const borrador = leerBorrador({
+    nombre: texto(formData, 'local_nombre', 80),
+    slug: texto(formData, 'local_slug', 40),
+    direccion: texto(formData, 'local_direccion', 120),
+    ciudad: texto(formData, 'local_ciudad', 80),
+    whatsapp: normalizarWhatsapp(texto(formData, 'local_whatsapp', 30)),
+  })
+  if (borrador.slug && !esSlug(borrador.slug)) borrador.slug = ''
 
   if (nombre.length < 2 || apellido.length < 2) return { error: 'Poné tu nombre y tu apellido.' }
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: MENSAJES_AUTH.mailInvalido }
@@ -92,6 +110,7 @@ export async function crearCuentaParaAlta(_prev: EstadoCuentaAlta, formData: For
           // paso del local los deja elegidos. Solo son una ayuda: el alta revisa todo otra vez.
           ...(esPlanDeAlta(planRaw) ? { plan: planRaw } : {}),
           ...(esRubro(rubroRaw) ? { rubro: rubroRaw } : {}),
+          ...(borrador.nombre ? { borrador } : {}),
         },
       },
     })
@@ -111,6 +130,36 @@ export async function crearCuentaParaAlta(_prev: EstadoCuentaAlta, formData: For
   // Sin confirmación por mail (en la PC), la sesión ya está: sigue derecho.
   if (conSesion) redirect('/empezar/local')
   return { enviadoA: email }
+}
+
+/**
+ * Ya confirmó el mail, pero en otro lado (el mail se abrió en otro celu o en el navegador de la
+ * app del mail): entra acá con el mail y la contraseña que acaba de escribir, y sigue con su
+ * local. Es lo mismo que entrar por /login, con su propio tope.
+ */
+export async function seguirDespuesDeConfirmar(_prev: EstadoCuentaAlta, formData: FormData): Promise<EstadoCuentaAlta> {
+  const email = texto(formData, 'email', 200).toLowerCase()
+  const password = ((formData.get('password') as string | null) ?? '').slice(0, 200)
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !password) return { error: ERROR_GENERAL, enviadoA: email }
+  if (!(await permitirPorConexion('alta-seguir', 10, 60 * 60 * 1000))) return { error: DEMASIADOS_INTENTOS, enviadoA: email }
+
+  try {
+    const supabase = await createClient()
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) {
+      const sinConfirmar = error.code === 'email_not_confirmed' || /not confirmed/i.test(error.message ?? '')
+      return {
+        error: sinConfirmar
+          ? 'Todavía no está confirmado. Abrí el mail, tocá el botón y volvé a tocar acá.'
+          : errorDeAuth(error, 'entrar'),
+        enviadoA: email,
+      }
+    }
+  } catch (err) {
+    console.error('[alta] No se pudo entrar después de confirmar:', err instanceof Error ? err.message : err)
+    return { error: ERROR_GENERAL, enviadoA: email }
+  }
+  redirect('/empezar/local')
 }
 
 /** Volver a mandar el mail para confirmar la cuenta (no llegó, o se venció el link). */
@@ -149,12 +198,14 @@ async function estadoDe(slug: string): Promise<EstadoDireccion> {
 
 /**
  * ¿Está libre esta dirección? Si no, sugiere otras con el barrio o el rubro
- * ("roble-palermo", "roble-barberia"). Pide la sesión: solo la usa quien ya
- * está cargando su local.
+ * ("roble-palermo", "roble-barberia").
+ *
+ * Desde el 26/12/2026 no pide la sesión: el dueño elige la dirección antes de
+ * crear la cuenta. Solo lee, y lo que dice ya es público (la página de un local
+ * se ve en /<dirección>): si está libre, ocupada o reservada. El tope por
+ * conexión es el de siempre.
  */
 export async function revisarDireccion(slugPedido: string, barrio = '', rubro = ''): Promise<RevisionDireccion | { error: string }> {
-  const user = await getUser()
-  if (!user) return { error: 'Tu sesión venció: entrá de nuevo para seguir.' }
   if (!(await permitirPorConexion('alta-direccion', 120, 60 * 60 * 1000))) return { error: DEMASIADOS_INTENTOS }
 
   const slug = slugDe(String(slugPedido ?? '').slice(0, 80))

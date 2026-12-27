@@ -76,6 +76,17 @@ select {
   color-scheme: dark;
 }
 
+/* El zoom ya no está bloqueado (26/12/2026). En el celu, el iPhone se acerca solo
+   cuando se toca un campo con letra de menos de 16 px (el login y el panel usan
+   text-sm). Va fuera de las capas de Tailwind a propósito, para ganarle a text-sm. */
+@media (max-width: 639.98px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 /* ── Tipografía display de marca ─────────────────────────────────── */
 .font-display {
   font-family: var(--font-display), "Bevan", Georgia, serif;

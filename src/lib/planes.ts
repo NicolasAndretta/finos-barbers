@@ -12,6 +12,7 @@ import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase'
 import type { Capacidad, PlanDelLocal } from '@/lib/local-datos'
+import type { PlanParaElegir } from '@/lib/alta'
 
 /** precio: por mes, en pesos (0026). */
 export type Plan = PlanDelLocal & { orden: number; precio: number }
@@ -34,6 +35,18 @@ export const getPlanes = cache(async (): Promise<Plan[]> => {
     reportes: f.reportes, tienda: f.tienda, finanzas: f.finanzas, exportar: f.exportar,
   }))
 })
+
+/** Los planes para elegir en el alta (/empezar y /empezar/local). Si la base no responde, ninguno. */
+export async function planesParaElegir(): Promise<PlanParaElegir[]> {
+  return (await getPlanes().catch(() => [] as Plan[])).map((p) => ({
+    codigo: p.codigo,
+    nombre: p.nombre,
+    precio: p.precio,
+    profesionales: p.maxProfesionales === null
+      ? 'Profesionales sin límite'
+      : p.maxProfesionales === 1 ? '1 profesional' : `Hasta ${p.maxProfesionales} profesionales`,
+  }))
+}
 
 /** El plan más chico que trae esto: "Pro", "Premium". */
 export async function planMinimoPara(capacidad: Capacidad): Promise<string> {

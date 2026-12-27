@@ -11,11 +11,34 @@ import { conMayuscula } from '@/lib/rubros'
 import { formatPrecio } from '@/lib/format'
 import { plazoEnPalabras } from '@/lib/turnos-datos'
 import { LinkDelTurno, guardarLinkDelTurno } from '@/components/client/LinkDelTurno'
+import { anotarReservaHecha } from '@/components/ui/PwaInstallPrompt'
+import { iniciales } from '@/lib/icono'
 import type { ModoDeCobro } from '@/lib/cobros'
 
 type Servicio = { id: string; nombre: string; duracion_minutos: number; precio: number; descripcion: string }
 type Barbero = { id: string; nombre: string; apellido: string }
 type Listo = Extract<ResultadoReserva, { ok: true }>
+
+/** Los rubros donde la tijera es lo de siempre. En los demás, las iniciales de quien atiende. */
+const RUBROS_CON_TIJERA = ['barberia', 'peluqueria']
+
+/**
+ * El dibujo de cada profesional en "¿Con quién te atendés?" (26/12/2026): la tijera era la
+ * misma en todos los rubros, y en un local de uñas o de estética no va.
+ */
+function AvatarProfesional({ rubro, nombre, apellido }: { rubro: string; nombre: string; apellido: string }) {
+  const conTijera = RUBROS_CON_TIJERA.includes(rubro)
+  return (
+    <div
+      aria-hidden="true"
+      className={`w-16 h-16 rounded-full mb-3 flex items-center justify-center ${
+        conTijera ? 'bg-zinc-800 text-2xl' : 'bg-amber-400/10 border border-amber-400/30 text-amber-400 font-bold text-xl tracking-tight'
+      }`}
+    >
+      {conTijera ? '✂️' : iniciales(`${nombre} ${apellido}`.trim()) || '·'}
+    </div>
+  )
+}
 
 /**
  * Reservar un turno, con cuenta o sin ella (Fase 7b).
@@ -181,9 +204,7 @@ export function ReservaForm({ servicios, barberos, cobro, cliente }: {
                 }}
                 className="p-4 rounded-xl border border-zinc-800 bg-zinc-900/50 hover:bg-zinc-900 hover:border-white/30 transition-all flex flex-col items-center text-center"
               >
-                <div className="w-16 h-16 rounded-full bg-zinc-800 mb-3 flex items-center justify-center text-2xl">
-                  ✂️
-                </div>
+                <AvatarProfesional rubro={local.rubro} nombre={b.nombre} apellido={b.apellido} />
                 <p className="font-bold text-zinc-100">{b.nombre}</p>
                 <p className="text-xs text-zinc-500">{b.apellido}</p>
               </button>
@@ -354,6 +375,8 @@ export function ReservaForm({ servicios, barberos, cobro, cliente }: {
 function Confirmacion({ listo }: { listo: Listo }) {
   const local = useLocal()
   const pendiente = listo.estado === 'pendiente'
+  // Ya reservó: desde ahora se le puede ofrecer instalar la app (fuera de la reserva).
+  useEffect(() => anotarReservaHecha(local.slug), [local.slug])
   return (
     <div className="w-full max-w-2xl mx-auto bg-zinc-950 border border-zinc-900 rounded-2xl p-5 sm:p-6 md:p-8 shadow-xl flex flex-col items-center gap-5 text-center" role="status">
       <div className="w-16 h-16 rounded-full bg-emerald-500/15 flex items-center justify-center">
