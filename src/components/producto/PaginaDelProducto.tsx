@@ -145,8 +145,9 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
             <p className="text-zinc-300 text-base sm:text-lg leading-relaxed max-w-xl">{enfoque.bajada}</p>
             {desde !== null && (
               <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-zinc-300">
-                <span className="text-base">Desde</span>
-                <span className="font-display text-4xl sm:text-5xl text-white leading-none whitespace-nowrap">{formatPrecio(desde)}</span>
+                {/* Los espacios de verdad, para que el lector de pantalla no lo lea todo junto. */}
+                <span className="text-base">Desde</span>{' '}
+                <span className="font-display text-4xl sm:text-5xl text-white leading-none whitespace-nowrap">{formatPrecio(desde)}</span>{' '}
                 <span className="text-base">por mes</span>
               </p>
             )}
