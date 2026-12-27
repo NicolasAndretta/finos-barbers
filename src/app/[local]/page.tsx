@@ -341,10 +341,18 @@ export default async function HomePage({ params }: { params: Promise<{ local: st
               },
               {
                 num: "03",
-                title: "Confirmá con la seña",
                 // Sin "te llega el recordatorio": todavía no hay recordatorios
                 // automáticos (están en el mapa del producto, antes de vender).
-                desc: `Dejás el ${local.senaPorcentaje}% de seña y tu turno queda confirmado.`,
+                // Sin seña (el alta arranca así) no se habla de seña: decía "Dejás el 0% de seña".
+                ...(local.senaPorcentaje > 0
+                  ? {
+                      title: "Confirmá con la seña",
+                      desc: `Dejás el ${local.senaPorcentaje}% de seña y tu turno queda confirmado.`,
+                    }
+                  : {
+                      title: "Confirmá tu turno",
+                      desc: "Con tu nombre y tu WhatsApp, sin crear una cuenta. Te llega la confirmación por mail.",
+                    }),
               },
             ].map((p) => (
               <div key={p.num} className="text-center">
