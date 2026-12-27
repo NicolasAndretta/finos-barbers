@@ -4,13 +4,17 @@
  * El alta sola del local (0028, 14/12/2026), de punta a punta y con un
  * navegador de verdad: alguien llega por Google a la página de su rubro, se da
  * de alta sin el equipo y termina con su página andando y tomando turnos.
+ * Desde el 27/12 primero ve su página y recién después crea la cuenta.
  *
  * Qué prueba:
- *   1. De /para/unas a /empezar con el rubro elegido; /empezar no va a Google.
- *   2. La cuenta: el campo trampa frena a un robot, el mail repetido avisa en
- *      castellano, y la cuenta nueva sigue derecho al paso del local.
- *   3. El local: el rubro y el plan que eligió antes, la dirección web
- *      (reservada, ocupada, con sugerencias libres) y "Crear mi página".
+ *   1. /para/unas muestra el precio arriba y lleva a /empezar con el rubro
+ *      elegido; /empezar no va a Google; la vista previa se arma con el nombre
+ *      y el barrio, y en la base no se guarda nada.
+ *   2. El resto de los datos, sin cuenta: la dirección web (sale del nombre,
+ *      reservada, ocupada, con sugerencias libres), los avisos y el plan.
+ *   3. La cuenta: el campo trampa frena a un robot, el mail repetido avisa en
+ *      castellano; la cuenta guarda el borrador del local (el local todavía no
+ *      existe), muestra el resumen y "Publicar mi página" lo crea.
  *   4. Lo que quedó en la base: activo, 30 días gratis, sin seña, los servicios
  *      de la plantilla, el dueño como profesional, el horario y la membresía.
  *   5. El aviso por mail al equipo (AVISOS_MAIL), por el Resend de mentira.
@@ -19,7 +23,8 @@
  *   7. El panel del dueño (la prueba gratis) y que una cuenta con local no
  *      arme otro.
  *   8. La confirmación por mail: sin confirmar no hay local; el link del mail
- *      (token_hash) sigue con el alta; y el registro desde un local vuelve a
+ *      (token_hash) sigue con el alta y trae el borrador (sirve en otro celu);
+ *      y el registro desde un local vuelve a
  *      ese local (punto 5 del pase).
  *   9. Los errores del login, en castellano (punto 6 del pase).
  *  10. Los frenos: el tope de cuentas por conexión, el de 20 altas por día y
@@ -150,14 +155,29 @@ async function entrar(p, email, clave, local) {
   await p.fill('#email', email); await p.fill('#password', clave)
   await Promise.all([p.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 30_000 }), p.click('button[type="submit"]')])
 }
-/** Completa y manda el paso de la cuenta (en /empezar). */
+/** Completa y manda el paso de la cuenta (el tercero de /empezar). */
 async function crearCuentaEnPantalla(p, { nombre = 'Sofía', apellido = 'Alta', email, clave = CLAVE, trampa = '' }) {
   await p.fill('#alta-nombre', nombre)
   await p.fill('#alta-apellido', apellido)
   await p.fill('#alta-email', email)
   await p.fill('#alta-password', clave)
   if (trampa) await p.locator('#alta-sitio').evaluate((el, v) => { el.value = v }, trampa)
-  await p.getByRole('button', { name: 'Crear mi cuenta' }).click()
+  await p.getByRole('button', { name: 'Crear mi cuenta y guardarla' }).click()
+}
+/** Los dos primeros pasos de /empezar (la página, todavía sin cuenta), hasta llegar al de la cuenta. */
+async function armarLocalEnPantalla(p, { nombre, ciudad = 'Caballito', direccion = 'Av. Siempre Viva 742', whatsapp = '11 5555 0101', rubro = 'unas', slug = '', plan = '' }) {
+  if (!(await p.locator(`input[name="rubro"][value="${rubro}"]`).isChecked())) await p.locator(`label:has(input[name="rubro"][value="${rubro}"])`).click()
+  await p.fill('#local-nombre', nombre)
+  await p.fill('#local-ciudad', ciudad)
+  await p.getByRole('button', { name: 'Me gusta: seguir' }).click()
+  await p.locator('#local-direccion').waitFor({ timeout: 15_000 })
+  await p.fill('#local-direccion', direccion)
+  await p.fill('#local-whatsapp', whatsapp)
+  if (slug) await p.fill('#local-slug', slug)
+  await esperarDireccion(p, /Está libre/)
+  if (plan) await p.locator(`label:has(input[name="plan"][value="${plan}"])`).click()
+  await p.getByRole('button', { name: 'Seguir: crear mi cuenta' }).click()
+  await p.locator('#alta-email').waitFor({ timeout: 15_000 })
 }
 /** Espera a que la revisión de la dirección web diga algo que cumpla `re`. */
 const esperarDireccion = (p, re) => p.waitForFunction(
@@ -173,49 +193,34 @@ function proximoDiaHabil() {
 
 let localId = null
 try {
-  // ─── 1. De la página del rubro al alta ────────────────────────────────────
-  titulo('1. De la página de su rubro (/para/unas) al alta')
+  // ─── 1. De la página del rubro a ver su página, sin cuenta ────────────────
+  titulo('1. De la página de su rubro (/para/unas) a ver su página, sin cuenta')
   const pd = await nuevaPagina('celu') // la dueña: la sesión queda en este navegador
   await pd.goto(`${APP}/para/unas`, { waitUntil: 'networkidle' })
+  anotar(/Desde \$\s?[\d.]+ por mes/.test(await texto(pd)), 'la página del rubro dice el precio arriba ("Desde $… por mes")')
   await Promise.all([pd.waitForURL((u) => u.pathname === '/empezar', { timeout: 30_000 }), pd.locator('main a', { hasText: 'Empezá gratis' }).first().click()])
   anotar(new URL(pd.url()).searchParams.get('rubro') === 'unas', '"Empezá gratis" lleva a /empezar con el rubro ya elegido', pd.url())
   anotar((await robots(pd))?.includes('noindex'), '/empezar no va a Google', await robots(pd))
-  anotar(await sinScrollDeCostado(pd), 'en el celu, sin scroll de costado')
-  await pd.screenshot({ path: resolve(CAPTURAS, 'alta-cuenta-celu.png'), fullPage: true })
-
-  // ─── 2. La cuenta ─────────────────────────────────────────────────────────
-  titulo('2. La cuenta')
-  {
-    const robot = await nuevaPagina('celu')
-    await robot.goto(`${APP}/empezar`, { waitUntil: 'networkidle' })
-    await crearCuentaEnPantalla(robot, { email: mailDe('robot'), trampa: 'https://spam.example.com' })
-    await alerta(robot).waitFor({ timeout: 15_000 }).catch(() => {})
-    const cuentaRobot = await uno(`select id from auth.users where email = $1`, [mailDe('robot')])
-    anotar(!cuentaRobot && (await alerta(robot).count()) > 0, 'un robot que llena el campo escondido no crea la cuenta')
-    await robot.context().close()
-  }
-  await crearCuentaEnPantalla(pd, { email: MAIL_DUENA })
-  await pd.waitForURL((u) => u.pathname === '/empezar/local', { timeout: 30_000 }).catch(() => {})
-  anotar(new URL(pd.url()).pathname === '/empezar/local', 'la cuenta nueva sigue derecho al paso del local (en la PC no se confirma el mail)', pd.url())
-  const cuenta = await uno(`select id, raw_user_meta_data as datos from auth.users where email = $1`, [MAIL_DUENA])
-  anotar(cuenta?.datos?.alta === true && cuenta?.datos?.rubro === 'unas' && cuenta?.datos?.nombre === 'Sofía',
-    'la cuenta guarda que se está dando de alta un local, y el rubro', JSON.stringify(cuenta?.datos))
-  {
-    const otra = await nuevaPagina('celu')
-    await otra.goto(`${APP}/empezar`, { waitUntil: 'networkidle' })
-    await crearCuentaEnPantalla(otra, { email: MAIL_DUENA })
-    await alerta(otra).waitFor({ timeout: 15_000 }).catch(() => {})
-    anotar((await alerta(otra).innerText().catch(() => '')).includes('Ya hay una cuenta con ese mail'), 'el mismo mail otra vez: avisa, en castellano, que ya tiene cuenta')
-    await otra.context().close()
-  }
-
-  // ─── 3. El local ──────────────────────────────────────────────────────────
-  titulo('3. El local')
-  anotar(await pd.locator('input[name="rubro"][value="unas"]').isChecked(), 'el rubro que eligió antes ya está marcado')
-  anotar(await pd.locator('input[name="plan"][value="basico"]').isChecked(), 'y el plan Básico, el de por defecto')
+  anotar(await pd.locator('input[name="rubro"][value="unas"]').isChecked(), 'el rubro ya está marcado')
   await pd.fill('#local-nombre', NOMBRE_LOCAL)
+  await pd.fill('#local-ciudad', 'Caballito')
+  const vista = await texto(pd)
+  anotar(vista.includes(NOMBRE_LOCAL) && vista.includes('Caballito') && vista.includes('Esmaltado semipermanente'),
+    'la vista previa se arma mientras escribe: el nombre, el barrio y los servicios de uñas')
+  anotar(await sinScrollDeCostado(pd), 'en el celu, sin scroll de costado')
+  await pd.screenshot({ path: resolve(CAPTURAS, 'alta-vista-previa-celu.png'), fullPage: true })
+  anotar(!(await uno(`select id from public.locales where nombre = $1`, [NOMBRE_LOCAL])), 'y en la base no se guardó nada')
+
+  // ─── 2. El resto de los datos, todavía sin cuenta ─────────────────────────
+  titulo('2. El resto de los datos del local, todavía sin cuenta')
+  await pd.getByRole('button', { name: 'Me gusta: seguir' }).click()
+  await pd.locator('#local-direccion').waitFor({ timeout: 15_000 })
   anotar((await pd.inputValue('#local-slug')) === SLUG_AUTO, 'la dirección web se arma sola con el nombre', await pd.inputValue('#local-slug'))
   anotar(await esperarDireccion(pd, /Está libre/), 'y dice que está libre')
+  anotar(await pd.locator('input[name="plan"][value="basico"]').isChecked(), 'el plan Básico viene marcado (el de por defecto)')
+  await pd.getByRole('button', { name: 'Seguir: crear mi cuenta' }).click()
+  await alerta(pd).waitFor({ timeout: 5_000 }).catch(() => {})
+  anotar((await alerta(pd).innerText().catch(() => '')).includes('dirección del local'), 'sin la dirección del local no sigue, y avisa')
   await pd.fill('#local-slug', 'empezar')
   anotar(await esperarDireccion(pd, /reservada para la plataforma/), '"empezar": reservada para la plataforma')
   await pd.fill('#local-slug', 'roble')
@@ -230,23 +235,65 @@ try {
   await pd.fill('#local-slug', SLUG)
   anotar(await esperarDireccion(pd, /Está libre/), `la que elige (${SLUG}) está libre`)
   await pd.fill('#local-direccion', 'Av. Siempre Viva 742')
-  await pd.fill('#local-ciudad', 'Caballito')
   await pd.fill('#local-whatsapp', '11 5555 0101')
   await pd.locator('label:has(input[name="plan"][value="pro"])').click()
   await pd.waitForTimeout(400) // que termine la transición del color de la tarjeta (para la captura)
   anotar(await sinScrollDeCostado(pd), 'el paso del local, en el celu, sin scroll de costado')
   await pd.screenshot({ path: resolve(CAPTURAS, 'alta-local-celu.png'), fullPage: true })
+  await pd.getByRole('button', { name: 'Seguir: crear mi cuenta' }).click()
+  await pd.locator('#alta-email').waitFor({ timeout: 15_000 })
+  anotar(!(await uno(`select id from public.locales where slug = $1`, [SLUG])), 'pasa a la cuenta, y en la base sigue sin haber nada')
+  await pd.screenshot({ path: resolve(CAPTURAS, 'alta-cuenta-celu.png'), fullPage: true })
+
+  // ─── 3. La cuenta la guarda, y se publica con un toque ────────────────────
+  titulo('3. La cuenta guarda la página, y se publica con un toque')
+  {
+    const robot = await nuevaPagina('celu')
+    await robot.goto(`${APP}/empezar?rubro=unas`, { waitUntil: 'networkidle' })
+    await armarLocalEnPantalla(robot, { nombre: `Robot ${sello}` })
+    await crearCuentaEnPantalla(robot, { email: mailDe('robot'), trampa: 'https://spam.example.com' })
+    await alerta(robot).waitFor({ timeout: 15_000 }).catch(() => {})
+    const cuentaRobot = await uno(`select id from auth.users where email = $1`, [mailDe('robot')])
+    anotar(!cuentaRobot && (await alerta(robot).count()) > 0, 'un robot que llena el campo escondido no crea la cuenta')
+    await robot.context().close()
+  }
+  await crearCuentaEnPantalla(pd, { email: MAIL_DUENA })
+  await pd.waitForURL((u) => u.pathname === '/empezar/local', { timeout: 30_000 }).catch(() => {})
+  anotar(new URL(pd.url()).pathname === '/empezar/local', 'la cuenta nueva sigue derecho a publicar (en la PC no se confirma el mail)', pd.url())
+  const cuenta = await uno(`select id, raw_user_meta_data as datos from auth.users where email = $1`, [MAIL_DUENA])
+  anotar(cuenta?.datos?.alta === true && cuenta?.datos?.rubro === 'unas' && cuenta?.datos?.plan === 'pro' && cuenta?.datos?.nombre === 'Sofía',
+    'la cuenta guarda que se está dando de alta un local, el rubro y el plan', JSON.stringify(cuenta?.datos))
+  const borrador = cuenta?.datos?.borrador
+  anotar(borrador?.nombre === NOMBRE_LOCAL && borrador?.slug === SLUG && borrador?.whatsapp === '5491155550101' && borrador?.ciudad === 'Caballito'
+    && borrador?.direccion === 'Av. Siempre Viva 742', 'y el borrador del local, para seguir desde cualquier celu', JSON.stringify(borrador))
+  anotar(!(await uno(`select id from public.locales where slug = $1`, [SLUG])), 'el local todavía no existe: se crea al publicar')
+  {
+    const otra = await nuevaPagina('celu')
+    await otra.goto(`${APP}/empezar?rubro=unas`, { waitUntil: 'networkidle' })
+    await armarLocalEnPantalla(otra, { nombre: `Otra ${sello}` })
+    await crearCuentaEnPantalla(otra, { email: MAIL_DUENA })
+    await alerta(otra).waitFor({ timeout: 15_000 }).catch(() => {})
+    anotar((await alerta(otra).innerText().catch(() => '')).includes('Ya hay una cuenta con ese mail'), 'el mismo mail otra vez: avisa, en castellano, que ya tiene cuenta')
+    await otra.context().close()
+  }
+  const resumen = await texto(pd)
+  anotar(resumen.includes('Tu página está lista para publicar') && resumen.includes(`/${SLUG}`) && resumen.includes(NOMBRE_LOCAL),
+    've el resumen de lo que armó, listo para publicar')
+  anotar(await sinScrollDeCostado(pd), 'el resumen, en el celu, sin scroll de costado')
+  await pd.screenshot({ path: resolve(CAPTURAS, 'alta-publicar-celu.png'), fullPage: true })
   await Promise.all([
     pd.waitForURL((u) => u.pathname === '/empezar/listo', { timeout: 30_000 }).catch(() => {}),
-    pd.getByRole('button', { name: 'Crear mi página' }).click(),
+    pd.getByRole('button', { name: 'Publicar mi página' }).click(),
   ])
-  anotar(new URL(pd.url()).pathname === '/empezar/listo', '"Crear mi página" lleva a la pantalla de listo', pd.url())
+  anotar(new URL(pd.url()).pathname === '/empezar/listo', '"Publicar mi página" lleva a la pantalla de listo', pd.url())
   const listo = await texto(pd)
   anotar(listo.includes('¡Tu página ya está andando!') && listo.includes(`/${SLUG}`), 'que dice que la página ya anda, con su link')
   anotar(/Gratis hasta el \d+ de \w+/.test(listo), 'y hasta cuándo es gratis', listo.match(/Gratis hasta el [^.]*/)?.[0] ?? '')
   anotar((await pd.getByRole('link', { name: 'Ir a mi panel' }).getAttribute('href')) === `/${SLUG}/admin/dashboard`, '"Ir a mi panel" lleva a su panel')
   const compartir = await pd.locator('a[href^="https://wa.me/?text="]').first().getAttribute('href').catch(() => '')
   anotar(decodeURIComponent(compartir ?? '').includes(`/${SLUG}`), 'y se puede compartir por WhatsApp')
+  anotar((await pd.getByRole('button', { name: /Cerrá la sesión/ }).count()) === 1, 'y ofrece cerrar la sesión (si la armó desde el celu de otra persona)')
+  anotar(!(await pd.evaluate(() => sessionStorage.getItem('retoque-alta-borrador'))), 'el borrador del navegador se borró')
   anotar(await sinScrollDeCostado(pd), 'listo, en el celu, sin scroll de costado')
   await pd.screenshot({ path: resolve(CAPTURAS, 'alta-listo-celu.png'), fullPage: true })
 
@@ -345,7 +392,10 @@ try {
 
     // El link del mail de producción: {{ .SiteURL }}/auth/callback?token_hash=...&type=signup
     const link = await admin('POST', '/auth/v1/admin/generate_link', {
-      type: 'signup', email: mailDe('conlink'), password: CLAVE, data: { nombre: 'Con', apellido: 'Link', alta: true, rubro: 'estetica' },
+      type: 'signup', email: mailDe('conlink'), password: CLAVE, data: {
+        nombre: 'Con', apellido: 'Link', alta: true, rubro: 'estetica', plan: 'basico',
+        borrador: { nombre: `Con Link ${sello}`, slug: `con-link-${sello}`, direccion: 'Calle 1', ciudad: 'Palermo', whatsapp: '5491155550105' },
+      },
     })
     const hash = link?.hashed_token ?? link?.properties?.hashed_token
     anotar(Boolean(hash), 'Supabase arma el link de confirmación', JSON.stringify(link).slice(0, 200))
@@ -354,6 +404,9 @@ try {
       await pc.goto(`${APP}/auth/callback?token_hash=${hash}&type=signup`, { waitUntil: 'networkidle' })
       anotar(new URL(pc.url()).pathname === '/empezar/local', 'tocar el link del mail sigue con el alta (/empezar/local), con la sesión abierta', pc.url())
       anotar(await pc.locator('input[name="rubro"][value="estetica"]').isChecked().catch(() => false), 'y con el rubro que había elegido')
+      const lista = await texto(pc)
+      anotar(lista.includes('Tu página está lista para publicar') && lista.includes(`/con-link-${sello}`) && lista.includes(`Con Link ${sello}`),
+        'y con la página que armó antes de la cuenta, lista para publicar (aunque abra el mail en otro celu)')
       await pc.context().close()
     }
 
@@ -402,7 +455,8 @@ try {
     const resultados = []
     for (let i = 1; i <= 6; i++) {
       const pt = await nuevaPagina('celu', { extraHTTPHeaders: { 'x-forwarded-for': ip } })
-      await pt.goto(`${APP}/empezar`, { waitUntil: 'networkidle' })
+      await pt.goto(`${APP}/empezar?rubro=unas`, { waitUntil: 'networkidle' })
+      await armarLocalEnPantalla(pt, { nombre: `Tope ${sello} ${i}` })
       await crearCuentaEnPantalla(pt, { nombre: 'Tope', apellido: `Numero${i}`, email: mailDe(`tope${i}`) })
       const llego = await Promise.race([
         pt.waitForURL((u) => u.pathname === '/empezar/local', { timeout: 20_000 }).then(() => 'cuenta'),
