@@ -70,6 +70,11 @@ export function clientelaDe(enfoque: EnfoqueDelProducto): Clientela {
     : { clientes: 'clientes', solos: 'solos', elCliente: 'El cliente', tuCliente: 'tu cliente', losClientes: 'los clientes', varios: 'varios', cadaUno: 'cada uno' }
 }
 
+/** Las mismas palabras, a partir del rubro del local (el alta y la pantalla de listo). */
+export function clientelaDelRubro(rubro: string | null | undefined): Clientela {
+  return clientelaDe(RUBROS_DEL_PRODUCTO.find((e) => e.rubro === rubro) ?? GENERAL)
+}
+
 const LA_SENA: Problema = {
   titulo: 'El que no viene',
   problema: 'Reservó, no avisó y el hueco quedó vacío. Ese turno no lo recuperás.',

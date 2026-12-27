@@ -14,7 +14,9 @@ import { urlPublica } from '@/lib/sitio'
 import { formatPrecio } from '@/lib/format'
 import { fechaLarga } from '@/lib/cobro'
 import { PRODUCTO } from '@/lib/producto'
+import { clientelaDelRubro } from '@/lib/producto-rubros'
 import { CopiarLink } from './CopiarLink'
+import { AlTerminar } from './AlTerminar'
 
 export const metadata: Metadata = { title: 'Tu página ya está andando' }
 
@@ -26,10 +28,11 @@ export default async function ListoPage() {
 
   const supabase = await createClient()
   const { data: membresia } = await supabase
-    .from('membresias').select('locales ( id, slug, nombre )').eq('user_id', user.id).eq('rol', 'dueno').limit(1).maybeSingle()
+    .from('membresias').select('locales ( id, slug, nombre, rubro )').eq('user_id', user.id).eq('rol', 'dueno').limit(1).maybeSingle()
   const local = (Array.isArray(membresia?.locales) ? membresia.locales[0] : membresia?.locales) as
-    { id: string; slug: string; nombre: string } | null | undefined
+    { id: string; slug: string; nombre: string; rubro: string | null } | null | undefined
   if (!local) redirect('/empezar/local')
+  const clientela = clientelaDelRubro(local.rubro)
 
   const { data: filas } = await supabase.rpc('cobro_del_local', { p_local: local.id })
   const cobro = (filas as Cobro[] | null)?.[0]
@@ -57,7 +60,7 @@ export default async function ListoPage() {
         ¡Tu página ya está andando!
       </h1>
       <p className="text-zinc-300 text-base sm:text-lg leading-relaxed mt-4">
-        {local.nombre} ya toma turnos. Compartí el link en tu Instagram y en tu WhatsApp: tus clientes reservan solos.
+        {local.nombre} ya toma turnos. Compartí el link en tu Instagram y en tu WhatsApp: tus {clientela.clientes} reservan {clientela.solos}.
       </p>
 
       <div className="mt-8 rounded-2xl border border-white/10 bg-zinc-900/60 p-5 sm:p-6">
@@ -77,7 +80,7 @@ export default async function ListoPage() {
             href={link} target="_blank" rel="noopener noreferrer"
             className="inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-5 py-3 text-sm font-semibold text-white transition-colors"
           >
-            Verla como tus clientes
+            Verla como tus {clientela.clientes}
           </a>
         </div>
       </div>
@@ -116,6 +119,8 @@ export default async function ListoPage() {
       >
         Ir a mi panel
       </Link>
+
+      <AlTerminar slug={local.slug} />
     </section>
   )
 }

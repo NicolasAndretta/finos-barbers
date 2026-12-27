@@ -1,110 +1,90 @@
 'use client'
 
 /**
- * El formulario del paso 2 del alta: el rubro, el nombre, la dirección web (con
- * la revisión mientras se escribe y otras libres si la pedida no está), dónde
- * queda, el WhatsApp y el plan. Lo revisa todo la acción, y después la base.
+ * El último paso del alta: publicar el local (crearMiLocal).
  *
- * Se manda con onSubmit (no con action): así un error no vacía lo que ya se
- * escribió.
+ * Desde el 26/12/2026 casi siempre llega lleno, con lo que se cargó en /empezar
+ * antes de la cuenta: entonces se ve un resumen con la vista previa y un solo
+ * botón, "Publicar mi página", y "Cambiar algo" abre el formulario. Si no llega
+ * todo (una cuenta de antes, o entró con una cuenta que ya tenía), el formulario
+ * de siempre, con lo que haya guardado este navegador. La dirección web se revisa
+ * otra vez al abrir: alguien pudo haberla tomado mientras se confirmaba el mail.
+ *
+ * Lo revisa todo la acción, y después la base. Se manda con onSubmit (no con
+ * action): así un error no vacía lo que ya se escribió.
  */
 
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from 'react'
+import { startTransition, useActionState, useEffect, useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import { crearMiLocal, revisarDireccion, type EstadoLocalAlta, type RevisionDireccion } from '@/app/actions/alta'
-import { RUBROS, slugDe } from '@/lib/plantillas'
-import { TEXTO_DIRECCION, DIAS_GRATIS } from '@/lib/alta'
+import { crearMiLocal, type EstadoLocalAlta } from '@/app/actions/alta'
+import { RUBROS } from '@/lib/plantillas'
+import { borradorCompleto, DIAS_GRATIS, type BorradorDelLocal, type PlanParaElegir } from '@/lib/alta'
+import { formatearWhatsapp } from '@/lib/local-datos'
+import { normalizarWhatsapp } from '@/lib/contacto'
 import { formatPrecio } from '@/lib/format'
 import { Spinner } from '@/components/ui/Spinner'
 import type { Rubro } from '@/lib/rubros'
+import { clientelaDelRubro } from '@/lib/producto-rubros'
+import { VistaPrevia } from '../VistaPrevia'
+import {
+  AYUDA, Aviso, CAMPO, DireccionWeb, EJEMPLO_DE_NOMBRE, ETIQUETA, ElegirPlan, ElegirRubro,
+  leerBorradorDelNavegador, useDireccionWeb,
+} from '../campos'
 
-export type PlanParaElegir = { codigo: string; nombre: string; precio: number; profesionales: string }
-
-const CAMPO =
-  'w-full rounded-xl bg-zinc-800 border border-zinc-700 px-4 py-3 text-base sm:text-sm text-white placeholder-zinc-500 ' +
-  'focus:outline-none focus:border-white focus:ring-2 focus:ring-white/10 transition-colors aria-[invalid=true]:border-red-500/70'
-const ETIQUETA = 'block text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-1.5'
-const AYUDA = 'mt-1.5 text-xs text-zinc-500 leading-relaxed'
-
-const EJEMPLO_DE_NOMBRE: Record<Rubro, string> = {
-  barberia: 'Barbería El Tano',
-  peluqueria: 'Peluquería Sol',
-  unas: 'Nails Sol',
-  pestanas: 'Lashes Mili',
-  estetica: 'Estética Luna',
-}
-
-/** Mientras se escribe: minúsculas, sin acentos, números y guiones (deja el guion del final). */
-function comoDireccion(valor: string): string {
-  return valor
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/-{2,}/g, '-')
-    .replace(/^-+/, '')
-    .slice(0, 40)
-}
-
-type Revision = { estado: 'revisando' } | RevisionDireccion | { estado: 'error'; mensaje: string }
-
-export function LocalForm({ planes, mostrarPrecios, planInicial, rubroInicial, prefijo }: {
+export function LocalForm({ planes, mostrarPrecios, planInicial, rubroInicial, borrador, prefijo }: {
   planes: PlanParaElegir[]
   mostrarPrecios: boolean
   planInicial: string
   rubroInicial: Rubro | null
+  /** Lo que se cargó antes de crear la cuenta (viene en la cuenta), o null. */
+  borrador: BorradorDelLocal | null
   prefijo: string
 }) {
   const [estado, crear, creando] = useActionState(crearMiLocal, {} as EstadoLocalAlta)
   const [rubro, setRubro] = useState<Rubro | null>(rubroInicial)
-  const [nombre, setNombre] = useState('')
-  const [slug, setSlug] = useState('')
-  const [slugTocado, setSlugTocado] = useState(false)
-  const [direccion, setDireccion] = useState('')
-  const [ciudad, setCiudad] = useState('')
-  const [whatsapp, setWhatsapp] = useState('')
+  const clientela = clientelaDelRubro(rubro)
+  const [nombre, setNombre] = useState(borrador?.nombre ?? '')
+  const [direccion, setDireccion] = useState(borrador?.direccion ?? '')
+  const [ciudad, setCiudad] = useState(borrador?.ciudad ?? '')
+  const [whatsapp, setWhatsapp] = useState(borrador?.whatsapp ?? '')
   const [plan, setPlan] = useState(planInicial)
-  const [revision, setRevision] = useState<Revision | null>(null)
-  const pedido = useRef(0)
-  const reloj = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [conBorrador, setConBorrador] = useState(Boolean(borrador?.nombre))
+  const [editando, setEditando] = useState(!(borrador && rubroInicial && borradorCompleto(borrador)))
+  const web = useDireccionWeb(borrador?.slug ?? '', { ciudad, rubro: rubro ?? '' })
 
-  /**
-   * La revisión de la dirección, un rato después de dejar de escribir (sin los
-   * guiones de las puntas). Si llega una respuesta vieja, de algo que ya se
-   * cambió, no se usa.
-   */
-  function revisarLuego(nueva: string) {
-    const limpia = nueva.replace(/-+$/g, '')
-    const este = ++pedido.current
-    if (reloj.current) clearTimeout(reloj.current)
-    if (!limpia) {
-      setRevision(null)
-      return
-    }
-    setRevision({ estado: 'revisando' })
-    reloj.current = setTimeout(async () => {
-      try {
-        const r = await revisarDireccion(limpia, ciudad, rubro ?? '')
-        if (este !== pedido.current) return
-        setRevision('error' in r ? { estado: 'error', mensaje: r.error } : r)
-      } catch {
-        if (este === pedido.current) setRevision({ estado: 'error', mensaje: 'No pudimos revisar la dirección ahora.' })
+  /* eslint-disable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
+  useEffect(() => {
+    // Sin borrador en la cuenta: lo que haya guardado este navegador en /empezar (por
+    // ejemplo, si ya tenía cuenta y tuvo que entrar). Va acá y no al dibujar: el servidor
+    // no ve el navegador.
+    if (!borrador?.nombre) {
+      const guardado = leerBorradorDelNavegador()
+      if (guardado?.nombre) {
+        setNombre(guardado.nombre)
+        setDireccion(guardado.direccion)
+        setCiudad(guardado.ciudad)
+        setWhatsapp(guardado.whatsapp)
+        if (guardado.rubro) setRubro(guardado.rubro)
+        if (guardado.plan) setPlan(guardado.plan)
+        setConBorrador(true)
+        if (guardado.slug) web.cambiar(guardado.slug)
+        if (guardado.rubro && borradorCompleto(guardado)) setEditando(false)
+        return
       }
-    }, 450)
-  }
+    }
+    // La dirección se revisa otra vez: pudo ocuparse mientras se confirmaba el mail.
+    if (borrador?.slug) web.revisarAhora()
+  }, [])
+  /* eslint-enable react-hooks/set-state-in-effect, react-hooks/exhaustive-deps */
 
-  function cambiarSlug(nueva: string) {
-    setSlug(nueva)
-    revisarLuego(nueva)
-  }
-
-  // Si la acción marca un campo, se lleva el foco ahí.
+  // Si la acción marca un campo, el formulario se abre (mostrarCampos) y el foco va ahí.
   useEffect(() => {
     if (estado.campo) document.getElementById(`local-${estado.campo}`)?.focus()
   }, [estado])
 
   function cambiarNombre(valor: string) {
     setNombre(valor)
-    if (!slugTocado) cambiarSlug(slugDe(valor))
+    web.desdeElNombre(valor)
   }
 
   function enviar(e: FormEvent<HTMLFormElement>) {
@@ -114,186 +94,147 @@ export function LocalForm({ planes, mostrarPrecios, planInicial, rubroInicial, p
   }
 
   const marcado = (campo: string) => (estado.campo === campo ? true : undefined)
-  const ocupada = revision && revision.estado !== 'revisando' && revision.estado !== 'error' && revision.estado !== 'libre'
+  // Con el resumen a la vista, el formulario igual está (escondido): es lo que se manda.
+  const mostrarCampos = editando || web.ocupada || Boolean(estado.campo)
+  const elPlan = planes.find((p) => p.codigo === plan)
+  const nombreDelRubro = RUBROS.find((r) => r.valor === rubro)?.nombre ?? ''
 
   return (
-    <form onSubmit={enviar} className="relative mt-8 flex flex-col gap-8">
-      {/* El campo trampa: no se ve ni se puede tocar con el teclado. Una persona lo deja vacío. */}
-      <div className="absolute -left-[9999px] top-0 h-px w-px overflow-hidden" aria-hidden="true">
-        <label htmlFor="local-sitio">No completes este campo</label>
-        <input id="local-sitio" name="sitio" type="text" tabIndex={-1} autoComplete="off" />
-      </div>
+    <section className="mx-auto max-w-5xl w-full px-4 sm:px-6 py-10 sm:py-14 grid lg:grid-cols-[minmax(0,1fr)_330px] gap-x-14 gap-y-10 items-start">
+      <div className="min-w-0">
+        <p className="text-amber-400 text-xs font-semibold tracking-[0.2em] uppercase mb-3">
+          {conBorrador ? 'Último paso · Publicá tu página' : 'Tu local'}
+        </p>
+        <h1 className="font-display text-[2rem] leading-[1.05] sm:text-5xl text-white tracking-tight">
+          {conBorrador ? 'Tu página está lista para publicar' : 'Contanos de tu local'}
+        </h1>
+        <p className="text-zinc-300 text-base sm:text-lg leading-relaxed mt-4 max-w-2xl">
+          {conBorrador
+            ? `Tu cuenta ya está. Revisá que esté todo bien y publicala: queda andando en tu dirección, con ${DIAS_GRATIS} días gratis.`
+            : `Con esto armamos tu página. Arranca con los servicios típicos de tu rubro y un horario de lunes a sábado de 10 a 20: después los cambiás desde tu panel. Los primeros ${DIAS_GRATIS} días son gratis.`}
+        </p>
 
-      {estado.error && (
-        <div role="alert" className="p-4 rounded-lg bg-red-950/30 border border-red-800/50 text-red-300 text-sm leading-relaxed">
-          {estado.error}
-        </div>
-      )}
+        <form onSubmit={enviar} noValidate={!mostrarCampos} className="relative mt-8 flex flex-col gap-8">
+          {/* El campo trampa: no se ve ni se puede tocar con el teclado. Una persona lo deja vacío. */}
+          <div className="absolute -left-[9999px] top-0 h-px w-px overflow-hidden" aria-hidden="true">
+            <label htmlFor="local-sitio">No completes este campo</label>
+            <input id="local-sitio" name="sitio" type="text" tabIndex={-1} autoComplete="off" />
+          </div>
 
-      {/* ── El rubro ── */}
-      <fieldset>
-        <legend className={ETIQUETA}>¿Qué tipo de local es?</legend>
-        <div id="local-rubro" tabIndex={-1} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5 outline-none">
-          {RUBROS.map((r) => (
-            <label
-              key={r.valor}
-              className="relative flex items-center justify-center text-center rounded-xl border border-zinc-700 bg-zinc-900/60 px-3 py-3.5 text-sm font-semibold text-zinc-200 cursor-pointer transition-colors hover:border-zinc-500 has-[:checked]:border-white has-[:checked]:bg-white/10 has-[:checked]:text-white has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/40"
-            >
-              <input
-                type="radio"
-                name="rubro"
-                value={r.valor}
-                checked={rubro === r.valor}
-                onChange={() => setRubro(r.valor)}
-                required
-                className="sr-only"
-              />
-              {r.nombre}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+          {estado.error && <Aviso>{estado.error}</Aviso>}
+          {!editando && web.ocupada && (
+            <Aviso>La dirección {prefijo}{web.final} ya no está libre: elegí otra (abajo hay libres) y publicala.</Aviso>
+          )}
 
-      {/* ── El nombre y la dirección web ── */}
-      <div className="flex flex-col gap-5">
-        <div>
-          <label htmlFor="local-nombre" className={ETIQUETA}>Nombre del local</label>
-          <input
-            id="local-nombre" name="nombre" type="text" required minLength={2} maxLength={80} autoComplete="organization"
-            value={nombre} onChange={(e) => cambiarNombre(e.target.value)} aria-invalid={marcado('nombre')}
-            className={CAMPO} placeholder={EJEMPLO_DE_NOMBRE[rubro ?? 'barberia']}
-          />
-        </div>
+          {/* ── El resumen: lo que se cargó antes de la cuenta ── */}
+          {!mostrarCampos && (
+            <div className="rounded-2xl border border-white/10 bg-zinc-900/60 p-5 sm:p-6">
+              <dl className="grid gap-4 sm:grid-cols-2 text-sm">
+                {[
+                  ['Tu página', `${prefijo}${web.final}`],
+                  ['El local', [nombre, nombreDelRubro].filter(Boolean).join(' · ')],
+                  ['Dónde queda', [direccion, ciudad].filter(Boolean).join(', ')],
+                  ['WhatsApp', formatearWhatsapp(normalizarWhatsapp(whatsapp))],
+                  ...(elPlan ? [['Plan', `${elPlan.nombre}${mostrarPrecios ? ` · ${formatPrecio(elPlan.precio)} por mes` : ''}, gratis los primeros ${DIAS_GRATIS} días`]] : []),
+                ].map(([titulo, valor]) => (
+                  <div key={titulo} className="min-w-0">
+                    <dt className="text-xs font-semibold text-zinc-400 uppercase tracking-wider">{titulo}</dt>
+                    <dd className="mt-1 text-white font-semibold break-words">{valor}</dd>
+                  </div>
+                ))}
+              </dl>
+              <button
+                type="button" onClick={() => setEditando(true)}
+                className="mt-5 inline-flex items-center justify-center rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 px-4 py-2.5 text-sm font-semibold text-white transition-colors"
+              >
+                Cambiar algo
+              </button>
+            </div>
+          )}
 
-        <div>
-          <label htmlFor="local-slug" className={ETIQUETA}>La dirección de tu página</label>
-          <div
-            className={`flex items-stretch rounded-xl border bg-zinc-800 transition-colors focus-within:border-white focus-within:ring-2 focus-within:ring-white/10 ${
-              marcado('slug') || ocupada ? 'border-red-500/70' : 'border-zinc-700'
-            }`}
-          >
-            <span className="hidden min-[400px]:flex items-center pl-4 pr-0.5 text-sm text-zinc-500 select-none whitespace-nowrap max-w-[55%] overflow-hidden text-ellipsis">
-              {prefijo}
-            </span>
-            <input
-              id="local-slug" name="slug" type="text" required minLength={2} maxLength={40} autoCapitalize="none" autoCorrect="off" spellCheck={false}
-              value={slug}
-              onChange={(e) => { cambiarSlug(comoDireccion(e.target.value)); setSlugTocado(true) }}
-              aria-invalid={marcado('slug') || (ocupada ? true : undefined)}
-              aria-describedby="local-slug-estado"
-              className="min-w-0 flex-1 bg-transparent px-4 min-[400px]:pl-0 py-3 text-base sm:text-sm text-white placeholder-zinc-500 focus:outline-none"
-              placeholder="tu-local"
+          {/* ── El formulario (escondido mientras se ve el resumen) ── */}
+          <div className={mostrarCampos ? 'flex flex-col gap-8' : 'hidden'}>
+            <ElegirRubro rubro={rubro} onChange={setRubro} />
+
+            <div className="flex flex-col gap-5">
+              <div>
+                <label htmlFor="local-nombre" className={ETIQUETA}>Nombre del local</label>
+                <input
+                  id="local-nombre" name="nombre" type="text" required minLength={2} maxLength={80} autoComplete="organization"
+                  value={nombre} onChange={(e) => cambiarNombre(e.target.value)} aria-invalid={marcado('nombre')}
+                  className={CAMPO} placeholder={EJEMPLO_DE_NOMBRE[rubro ?? 'barberia']}
+                />
+              </div>
+              <DireccionWeb direccion={web} prefijo={prefijo} marcado={marcado('slug')} />
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-5">
+              <div>
+                <label htmlFor="local-direccion" className={ETIQUETA}>Dirección</label>
+                <input
+                  id="local-direccion" name="direccion" type="text" required minLength={3} maxLength={120} autoComplete="street-address"
+                  value={direccion} onChange={(e) => setDireccion(e.target.value)} aria-invalid={marcado('direccion')}
+                  className={CAMPO} placeholder="Av. Alberdi 1234"
+                />
+              </div>
+              <div>
+                <label htmlFor="local-ciudad" className={ETIQUETA}>Barrio o localidad</label>
+                <input
+                  id="local-ciudad" name="ciudad" type="text" required minLength={2} maxLength={80} autoComplete="address-level2"
+                  value={ciudad} onChange={(e) => setCiudad(e.target.value)} aria-invalid={marcado('ciudad')}
+                  className={CAMPO} placeholder="Mataderos, CABA"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label htmlFor="local-whatsapp" className={ETIQUETA}>WhatsApp del local</label>
+                <input
+                  id="local-whatsapp" name="whatsapp" type="tel" required maxLength={30} autoComplete="tel" inputMode="tel"
+                  value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} aria-invalid={marcado('whatsapp')}
+                  aria-describedby="local-whatsapp-ayuda" className={CAMPO} placeholder="11 2345 6789"
+                />
+                <p id="local-whatsapp-ayuda" className={AYUDA}>Con el código de área. Ahí te escriben tus {clientela.clientes} desde tu página.</p>
+              </div>
+            </div>
+
+            <ElegirPlan
+              planes={planes} plan={plan} onChange={setPlan} mostrarPrecios={mostrarPrecios}
+              ayuda={
+                <>
+                  Los primeros {DIAS_GRATIS} días son gratis con cualquier plan, sin tarjeta. Si después necesitás otro, lo cambiás
+                  sin perder nada.{' '}
+                  <Link href="/#planes" target="_blank" className="text-zinc-300 hover:text-white underline underline-offset-2">
+                    Qué trae cada uno
+                  </Link>
+                </>
+              }
             />
           </div>
-          <div id="local-slug-estado" aria-live="polite" className="mt-1.5 min-h-[1.25rem] text-xs leading-relaxed">
-            {!revision && <span className="text-zinc-500">Se arma sola con el nombre. Podés cambiarla.</span>}
-            {revision?.estado === 'revisando' && (
-              <span className="inline-flex items-center gap-1.5 text-zinc-400"><Spinner className="h-3 w-3 text-zinc-400" /> Revisando…</span>
-            )}
-            {revision?.estado === 'error' && <span className="text-zinc-400">{revision.mensaje}</span>}
-            {revision && 'slug' in revision && (
-              <>
-                <span className={revision.estado === 'libre' ? 'text-emerald-400 font-semibold' : 'text-red-300 font-semibold'}>
-                  {revision.estado === 'libre' ? '✓ ' : ''}{prefijo}{revision.slug}: {TEXTO_DIRECCION[revision.estado]}
-                </span>
-                {revision.sugerencias.length > 0 && (
-                  <span className="mt-2 flex flex-wrap items-center gap-2">
-                    <span className="text-zinc-400">Libres:</span>
-                    {revision.sugerencias.map((s) => (
-                      <button
-                        key={s} type="button"
-                        onClick={() => { cambiarSlug(s); setSlugTocado(true) }}
-                        className="rounded-lg border border-white/15 bg-white/5 hover:bg-white/10 px-2.5 py-1 font-semibold text-white transition-colors"
-                      >
-                        {s}
-                      </button>
-                    ))}
-                  </span>
-                )}
-              </>
-            )}
+          {/* Si la base no devolvió los planes, el plan elegido igual viaja (la acción lo revisa). */}
+          {planes.length === 0 && <input type="hidden" name="plan" value={plan} />}
+
+          <div className="flex flex-col gap-4 border-t border-white/5 pt-6">
+            <button
+              type="submit" disabled={creando}
+              className="w-full sm:w-auto sm:self-start inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 px-8 py-4 text-base font-bold text-zinc-950 transition-colors disabled:opacity-60"
+            >
+              {creando && <Spinner className="h-4 w-4 text-zinc-950" />}
+              {creando ? 'Publicando tu página…' : 'Publicar mi página'}
+            </button>
+            <p className="text-xs text-zinc-400 leading-relaxed max-w-2xl">
+              Al publicar tu local aceptás los{' '}
+              <Link href="/terminos" target="_blank" className="text-zinc-300 hover:text-white underline underline-offset-2">términos y condiciones</Link>:
+              {' '}los primeros {DIAS_GRATIS} días son gratis y después el plan se paga por mes. Si no seguís, tu página se pausa y no
+              pagás nada.
+            </p>
           </div>
-        </div>
+        </form>
       </div>
 
-      {/* ── Dónde queda y el WhatsApp ── */}
-      <div className="grid sm:grid-cols-2 gap-5">
-        <div>
-          <label htmlFor="local-direccion" className={ETIQUETA}>Dirección</label>
-          <input
-            id="local-direccion" name="direccion" type="text" required minLength={3} maxLength={120} autoComplete="street-address"
-            value={direccion} onChange={(e) => setDireccion(e.target.value)} aria-invalid={marcado('direccion')}
-            className={CAMPO} placeholder="Av. Alberdi 1234"
-          />
-        </div>
-        <div>
-          <label htmlFor="local-ciudad" className={ETIQUETA}>Barrio o localidad</label>
-          <input
-            id="local-ciudad" name="ciudad" type="text" required minLength={2} maxLength={80} autoComplete="address-level2"
-            value={ciudad} onChange={(e) => setCiudad(e.target.value)} aria-invalid={marcado('ciudad')}
-            className={CAMPO} placeholder="Mataderos, CABA"
-          />
-        </div>
-        <div className="sm:col-span-2">
-          <label htmlFor="local-whatsapp" className={ETIQUETA}>WhatsApp del local</label>
-          <input
-            id="local-whatsapp" name="whatsapp" type="tel" required maxLength={30} autoComplete="tel" inputMode="tel"
-            value={whatsapp} onChange={(e) => setWhatsapp(e.target.value)} aria-invalid={marcado('whatsapp')}
-            aria-describedby="local-whatsapp-ayuda" className={CAMPO} placeholder="11 2345 6789"
-          />
-          <p id="local-whatsapp-ayuda" className={AYUDA}>Con el código de área. Ahí te escriben tus clientes desde tu página.</p>
-        </div>
+      {/* La vista previa: en la compu, al costado; en el celu, abajo. */}
+      <div className="lg:sticky lg:top-6">
+        <p className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mb-3 text-center">Así la ven tus {clientela.clientes}</p>
+        <VistaPrevia prefijo={prefijo} datos={{ rubro, nombre, ciudad, direccion, whatsapp, slug: web.final }} />
       </div>
-
-      {/* ── El plan ── */}
-      {planes.length > 0 && (
-        <fieldset>
-          <legend className={ETIQUETA}>¿Con qué plan arrancás?</legend>
-          <div id="local-plan" tabIndex={-1} className="grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-4 gap-2.5 outline-none">
-            {planes.map((p) => (
-              <label
-                key={p.codigo}
-                className="relative flex flex-col gap-1 rounded-xl border border-zinc-700 bg-zinc-900/60 p-4 cursor-pointer transition-colors hover:border-zinc-500 has-[:checked]:border-white has-[:checked]:bg-white/10 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white/40"
-              >
-                <input
-                  type="radio" name="plan" value={p.codigo} checked={plan === p.codigo}
-                  onChange={() => setPlan(p.codigo)} required className="sr-only"
-                />
-                <span className="text-base font-extrabold text-white">{p.nombre}</span>
-                {mostrarPrecios && (
-                  <span className="text-sm text-zinc-300">
-                    <span className="font-bold text-white">{formatPrecio(p.precio)}</span> por mes
-                  </span>
-                )}
-                <span className="text-xs text-zinc-400">{p.profesionales}</span>
-              </label>
-            ))}
-          </div>
-          <p className={AYUDA}>
-            Los primeros {DIAS_GRATIS} días son gratis con cualquier plan, sin tarjeta. Si después necesitás otro, lo cambiás
-            sin perder nada.{' '}
-            <Link href="/#planes" target="_blank" className="text-zinc-300 hover:text-white underline underline-offset-2">
-              Qué trae cada uno
-            </Link>
-          </p>
-        </fieldset>
-      )}
-
-      <div className="flex flex-col gap-4 border-t border-white/5 pt-6">
-        <button
-          type="submit" disabled={creando}
-          className="w-full sm:w-auto sm:self-start inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 px-8 py-4 text-base font-bold text-zinc-950 transition-colors disabled:opacity-60"
-        >
-          {creando && <Spinner className="h-4 w-4 text-zinc-950" />}
-          {creando ? 'Armando tu página…' : 'Crear mi página'}
-        </button>
-        <p className="text-xs text-zinc-500 leading-relaxed max-w-2xl">
-          Al crear tu local aceptás los{' '}
-          <Link href="/terminos" target="_blank" className="text-zinc-300 hover:text-white underline underline-offset-2">términos y condiciones</Link>:
-          {' '}los primeros {DIAS_GRATIS} días son gratis y después el plan se paga por mes. Si no seguís, tu página se pausa y no
-          pagás nada.
-        </p>
-      </div>
-    </form>
+    </section>
   )
 }
