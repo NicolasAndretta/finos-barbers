@@ -2105,3 +2105,33 @@ Lo que faltaba para que un local llegue por Google y quede andando sin el equipo
   WebKit): 216 cargas, ninguna con algo que se salga. Un arreglo que salió de mirarlas: la dirección
   del local pausado tenía poco contraste.
 
+### Retoque listo para vender: la página antes que la cuenta (27/12/2026)
+
+Lo que encontró el recorrido del 26/12. Rama `retoque/listo-para-vender` (sale de `main`). **Sin
+migraciones.**
+
+- **El alta, en tres pasos y la cuenta al final:**
+  1. `/empezar`: el rubro, el nombre y el barrio, con la vista previa armándose mientras escribe.
+     Es solo del navegador: no llama a la base.
+  2. La dirección, el WhatsApp, la dirección web y el plan. Lo único que se consulta es
+     `revisar_direccion` (solo lee; ya no pide sesión).
+  3. La cuenta. El borrador del local viaja en `user_metadata.borrador`, así que el link del mail
+     sirve en cualquier celu. "Ya lo confirmé: seguir acá" entra en el mismo celu.
+  - Después, `/empezar/local` muestra el resumen y "Publicar mi página" llama a `alta_de_local`,
+    como siempre.
+  - `/empezar/listo` borra el borrador del navegador y ofrece cerrar la sesión (para cuando se armó
+    desde el celu de otra persona).
+- **Arriba de todo, el precio:** en `/` y en `/para/<rubro>`, "Desde $X por mes" sale del plan más
+  barato de la tabla `planes`.
+- **Uñas, pestañas y estética:** hablan de clientas, y en el hero solo va Malva.
+- **El cartel de instalar la app:** nunca en la reserva ni en el pago. Sale recién desde la segunda
+  visita o después de una reserva, y "Ahora no" lo guarda 30 días.
+- **El avatar del profesional:** la tijera, solo en barberías y peluquerías; en el resto, las
+  iniciales.
+- **Zoom:** permitido. Los campos van a 16 px en el celu para que el iPhone no haga zoom solo.
+- **Grises:** con 4.5:1 o más en los planes y el pie.
+- **Títulos propios:** `/login`, `/register`, `/recuperar` y `/restablecer`.
+- **El sitemap:** ya dejaba afuera a los pausados. `nails-sol` sale pausándolo desde la plataforma.
+- **`probar-alta.mjs`:** al flujo nuevo. Hace falta el Supabase local, que en la compu de Delfi no
+  está levantado.
+
