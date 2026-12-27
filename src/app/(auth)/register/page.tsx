@@ -6,6 +6,14 @@ import { createClient } from '@/lib/supabase'
 import { destinoDespuesDeEntrar, esVueltaSegura } from '@/lib/auth'
 import { esSlug } from '@/lib/local-datos'
 import { registerAction } from './actions'
+import type { Metadata } from 'next'
+import { PRODUCTO } from '@/lib/producto'
+
+export const metadata: Metadata = {
+  title: `Crear tu cuenta | ${PRODUCTO.nombre}`,
+  description: 'Creá tu cuenta para ver y manejar tus turnos.',
+  robots: { index: false, follow: false },
+}
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>
 

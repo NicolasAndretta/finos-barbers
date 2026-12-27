@@ -163,7 +163,7 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
               <CeluDeDemo demo={enfoque.demo} prioridad className="w-[62%] max-w-[270px] z-10" />
               <CeluDeDemo demo={otraDemo.slug as keyof typeof DEMOS} className="w-[52%] max-w-[230px] -ml-[14%] mt-12 opacity-90" />
             </div>
-            <p className="relative text-center text-xs text-zinc-500 mt-4">
+            <p className="relative text-center text-xs text-zinc-400 mt-4">
               {demoPrincipal.nombre} y {otraDemo.nombre}, dos locales de muestra. <span className="text-amber-400">Tocalos y recorrelos.</span>
             </p>
           </div>
@@ -312,12 +312,12 @@ export async function PaginaDelProducto({ enfoque = GENERAL }: { enfoque?: Enfoq
                   {PRODUCTO.mostrarPrecios && (
                     <p className="mt-3 flex flex-wrap items-baseline gap-x-1.5">
                       <span className="font-display text-4xl lg:text-3xl xl:text-4xl text-amber-400 whitespace-nowrap">{formatPrecio(plan.precio)}</span>
-                      <span className="text-zinc-500 text-sm whitespace-nowrap">por mes</span>
+                      <span className="text-zinc-400 text-sm whitespace-nowrap">por mes</span>
                     </p>
                   )}
                   <p className="text-sm text-zinc-300 font-semibold mt-4">{profesionales(plan)}</p>
                   <div className="mt-5 pt-5 border-t border-white/5 flex-1">
-                    <p className="text-xs uppercase tracking-[0.15em] text-zinc-500 font-semibold mb-3">
+                    <p className="text-xs uppercase tracking-[0.15em] text-zinc-400 font-semibold mb-3">
                       {anterior ? `Todo lo del ${anterior.nombre}, más:` : 'Trae:'}
                     </p>
                     <ul className="flex flex-col gap-2.5">

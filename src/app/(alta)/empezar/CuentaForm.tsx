@@ -67,7 +67,7 @@ function Paso({ plan, rubro, otraVez }: { plan: string | null; rubro: string | n
           Te mandamos un mail a <span className="text-white font-semibold break-all">{estado.enviadoA}</span>. Tocá el link
           para confirmar tu cuenta y seguir con tu local.
         </p>
-        <p className="text-zinc-500 text-xs leading-relaxed mt-3 text-center">
+        <p className="text-zinc-400 text-xs leading-relaxed mt-3 text-center">
           Si no lo ves en unos minutos, mirá en spam o en promociones.
         </p>
 
@@ -153,7 +153,7 @@ function Paso({ plan, rubro, otraVez }: { plan: string | null; rubro: string | n
               {verClave ? 'Ocultar' : 'Mostrar'}
             </button>
           </div>
-          <p id="alta-password-ayuda" className="mt-1.5 text-xs text-zinc-500">Al menos 8 caracteres.</p>
+          <p id="alta-password-ayuda" className="mt-1.5 text-xs text-zinc-400">Al menos 8 caracteres.</p>
         </div>
 
         <button type="submit" disabled={creando}
@@ -169,7 +169,7 @@ function Paso({ plan, rubro, otraVez }: { plan: string | null; rubro: string | n
           Entrá
         </Link>
       </p>
-      <p className="mt-5 pt-5 border-t border-zinc-800 text-center text-xs text-zinc-500 leading-relaxed">
+      <p className="mt-5 pt-5 border-t border-zinc-800 text-center text-xs text-zinc-400 leading-relaxed">
         Al crear tu cuenta aceptás los{' '}
         <Link href="/terminos" className="text-zinc-300 hover:text-white underline underline-offset-2">términos y condiciones</Link>
         {' '}y la{' '}

@@ -19,12 +19,13 @@ const bevan = Bevan({
   display: "swap",
 });
 
+// Sin maximumScale ni userScalable (26/12/2026): quien necesita agrandar la
+// letra tiene que poder hacer zoom (WCAG 1.4.4). Los campos ya van en 16 px en
+// el celu, así que el iPhone no se acerca solo al tocarlos.
 export const viewport: Viewport = {
   themeColor: "#0a0a0a",
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
 };
 
 // Lo general, para las páginas que no son de un local (el login, por

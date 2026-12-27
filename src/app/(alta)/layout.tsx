@@ -44,7 +44,7 @@ export default function AltaLayout({ children }: { children: React.ReactNode }) 
 
       <footer className="border-t border-white/5">
         <div className="mx-auto max-w-5xl px-4 sm:px-6 py-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <p className="text-zinc-500">
+          <p className="text-zinc-400">
             © {new Date().getFullYear()} {PRODUCTO.nombre}, un producto de {PRODUCTO.marca}
           </p>
           <nav aria-label="Legales" className="flex flex-wrap gap-x-5 gap-y-2">

@@ -53,7 +53,7 @@ export function PaginaLegal({ titulo, bajada, children }: { titulo: string; baja
       <p className="text-amber-400 text-xs font-semibold tracking-[0.2em] uppercase mb-3">{PRODUCTO.nombre}</p>
       <h1 className="font-display text-3xl sm:text-5xl text-white leading-tight">{titulo}</h1>
       {bajada && <p className="text-zinc-300 mt-4 leading-relaxed">{bajada}</p>}
-      <p className="text-zinc-500 text-sm mt-4">Última actualización: {PRODUCTO.legalesActualizados}</p>
+      <p className="text-zinc-400 text-sm mt-4">Última actualización: {PRODUCTO.legalesActualizados}</p>
       <div className="legal mt-10 flex flex-col gap-8 text-zinc-300 text-[15px] leading-relaxed">{children}</div>
     </article>
   )

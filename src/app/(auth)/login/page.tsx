@@ -6,6 +6,16 @@ import { createClient } from '@/lib/supabase'
 import { destinoDespuesDeEntrar, esVueltaSegura } from '@/lib/auth'
 import { esSlug } from '@/lib/local-datos'
 import { loginAction } from './actions'
+import type { Metadata } from 'next'
+import { PRODUCTO } from '@/lib/producto'
+
+// Su título y su descripción (26/12/2026): antes salía el general, "Retoque".
+// Google no la ve (robots.txt), pero la pestaña y el link compartido, sí.
+export const metadata: Metadata = {
+  title: `Ingresar | ${PRODUCTO.nombre}`,
+  description: `Entrá a tu cuenta de ${PRODUCTO.nombre}: el panel de tu local, tu agenda o tus turnos.`,
+  robots: { index: false, follow: false },
+}
 
 type SearchParams = Promise<{ [key: string]: string | string[] | undefined }>
 

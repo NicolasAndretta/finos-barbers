@@ -122,7 +122,7 @@ export function SolicitudForm({ tipo, producto, mail, whatsapp }: {
       <label className="flex flex-col gap-2">
         <span className="text-sm font-semibold text-white">
           {tipo === 'baja' ? 'Algo que quieras contarnos' : 'Algo que quieras aclarar'}{' '}
-          <span className="font-normal text-zinc-500">(opcional)</span>
+          <span className="font-normal text-zinc-400">(opcional)</span>
         </span>
         <textarea name="detalle" rows={3} maxLength={1000} className={campo} />
       </label>
